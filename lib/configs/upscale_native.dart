@@ -167,7 +167,8 @@ Future<int> _native({
     pkzPath: pkzPath,
     innerPath: innerPath,
   );
-  return Isolate.run(() => _scaleBlocking(args));
+  final scale = _rustSymbol('upscale_file_ffi');
+  return Isolate.run(() => _scaleBlocking(args, scale));
 }
 
 class _ScaleArgs {
@@ -245,8 +246,7 @@ class _ScaleArgs {
   }
 }
 
-int _scaleBlocking(_ScaleArgs args) {
-  final lib = _openRust();
+int _scaleBlocking(_ScaleArgs args, int scaleAddress) {
   final err = calloc<Uint8>(512);
   final owned = <Pointer<NativeType>>[err];
   Pointer<Utf8> text(String value) {
@@ -258,8 +258,7 @@ int _scaleBlocking(_ScaleArgs args) {
   try {
     final int code;
     {
-      final scale = lib.lookupFunction<
-          Int32 Function(
+      final scale = Pointer<NativeFunction<Int32 Function(
             Pointer<Utf8>,
             Pointer<Utf8>,
             Pointer<Utf8>,
@@ -277,8 +276,7 @@ int _scaleBlocking(_ScaleArgs args) {
             Pointer<Utf8>,
             Pointer<Uint8>,
             IntPtr,
-          ),
-          int Function(
+          )>>.fromAddress(scaleAddress).asFunction<int Function(
             Pointer<Utf8>,
             Pointer<Utf8>,
             Pointer<Utf8>,
@@ -296,7 +294,7 @@ int _scaleBlocking(_ScaleArgs args) {
             Pointer<Utf8>,
             Pointer<Uint8>,
             int,
-          )>('upscale_file_ffi');
+          )>();
       code = scale(
         text(args.source),
         text(args.destination),

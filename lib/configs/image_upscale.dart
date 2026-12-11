@@ -629,7 +629,13 @@ DynamicLibrary _openRust() {
   return DynamicLibrary.executable();
 }
 
-Future<List<_ListedGpu>> listUpscaleGpus() => Isolate.run(_listGpusBlocking);
+/// 在当前 isolate 取出符号地址。后台 isolate 再按地址绑定，避免 iOS 上 dlsym 失败。
+int _rustSymbol(String name) =>
+    _openRust().lookup<NativeFunction<IntPtr Function()>>(name).address;
+
+/// 必须在主 isolate 里查符号。iOS 上后台 isolate 的 dlsym 看不到主程序里的 Rust 符号，
+/// 失败会被初始化吃掉，设置里就只剩 CPU。
+Future<List<_ListedGpu>> listUpscaleGpus() => Future(_listGpusBlocking);
 
 List<_ListedGpu> _listGpusBlocking() {
   final lib = _openRust();
@@ -671,8 +677,14 @@ Future<_Scaled> upscaleRgba({
   required String gpuName,
   required String gpuBackend,
 }) {
+  final scale = _rustSymbol('upscale_rgba_ffi');
+  final freeStr = _rustSymbol('free_str_ffi');
+  final freeBytes = _rustSymbol('free_bytes_ffi');
   return Isolate.run(
     () => _upscaleBlocking(
+      scale,
+      freeStr,
+      freeBytes,
       rgba,
       width,
       height,
@@ -690,6 +702,9 @@ Future<_Scaled> upscaleRgba({
 }
 
 _Scaled _upscaleBlocking(
+  int scaleAddress,
+  int freeStrAddress,
+  int freeBytesAddress,
   Uint8List rgba,
   int width,
   int height,
@@ -703,9 +718,7 @@ _Scaled _upscaleBlocking(
   String gpuName,
   String gpuBackend,
 ) {
-  final lib = _openRust();
-  final scale = lib.lookupFunction<
-      Pointer<Utf8> Function(
+  final scale = Pointer<NativeFunction<Pointer<Utf8> Function(
         Pointer<Uint8>,
         IntPtr,
         Uint32,
@@ -724,8 +737,7 @@ _Scaled _upscaleBlocking(
         Pointer<IntPtr>,
         Pointer<Uint32>,
         Pointer<Uint32>,
-      ),
-      Pointer<Utf8> Function(
+      )>>.fromAddress(scaleAddress).asFunction<Pointer<Utf8> Function(
         Pointer<Uint8>,
         int,
         int,
@@ -744,13 +756,13 @@ _Scaled _upscaleBlocking(
         Pointer<IntPtr>,
         Pointer<Uint32>,
         Pointer<Uint32>,
-      )>('upscale_rgba_ffi');
-  final freeStr = lib.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>(
-    'free_str_ffi',
-  );
-  final freeBytes = lib.lookupFunction<
-      Void Function(Pointer<Uint8>, IntPtr, IntPtr),
-      void Function(Pointer<Uint8>, int, int)>('free_bytes_ffi');
+      )>();
+  final freeStr = Pointer<NativeFunction<Void Function(Pointer<Utf8>)>>.fromAddress(freeStrAddress)
+      .asFunction<void Function(Pointer<Utf8>)>();
+  final freeBytes =
+      Pointer<NativeFunction<Void Function(Pointer<Uint8>, IntPtr, IntPtr)>>.fromAddress(
+        freeBytesAddress,
+      ).asFunction<void Function(Pointer<Uint8>, int, int)>();
   final src = malloc<Uint8>(rgba.length);
   final methodPtr = method.toNativeUtf8();
   final paramPtr = param.toNativeUtf8();
