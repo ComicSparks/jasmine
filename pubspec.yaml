@@ -30,6 +30,7 @@ dependencies:
   flutter_inappwebview: ^6.1.5
   url_launcher: ^6.3.2
   ffi: ^2.1.0
+  image: ^4.5.4
 
 dev_dependencies:
   flutter_test:

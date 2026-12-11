@@ -324,7 +324,7 @@ class Methods {
     return ViewLog.fromJson(map);
   }
 
-  Future cleanAllCache() async {
+  Future cleanAllCache() {
     return _invoke("clean_all_cache", "params");
   }
 

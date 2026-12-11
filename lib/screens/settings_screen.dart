@@ -28,6 +28,7 @@ import '../configs/categories_sort.dart';
 import '../configs/comic_seal.dart';
 import '../configs/comment_seal.dart';
 import '../configs/content_convert.dart';
+import '../configs/image_upscale.dart';
 import '../configs/display_jmcode.dart';
 import '../configs/download_and_export_to.dart';
 import '../configs/download_ongoing_notification.dart';
@@ -300,6 +301,13 @@ class _SettingsState extends State<SettingsScreen> {
                 readerZoomMinScaleSetting(),
                 readerZoomMaxScaleSetting(),
                 readerZoomDoubleTapScaleSetting(),
+                StatefulBuilder(
+                  builder: (context, setState) {
+                    return Column(
+                      children: imageUpscaleTiles(context, setState, reader: false),
+                    );
+                  },
+                ),
                 const Divider(),
                 twoGalleryDirectionSetting(context),
                 const Divider(),

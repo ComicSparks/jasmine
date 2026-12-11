@@ -11,6 +11,7 @@ import 'package:jasmine/basic/commons.dart';
 import 'package:jasmine/basic/log.dart';
 import 'package:jasmine/basic/methods.dart';
 import 'package:jasmine/configs/content_convert.dart';
+import 'package:jasmine/configs/image_upscale.dart';
 import 'package:jasmine/configs/reader_controller_type.dart';
 import 'package:jasmine/configs/drag_region_lock.dart';
 import 'package:jasmine/configs/gesture_speed.dart';
@@ -403,6 +404,9 @@ abstract class _ComicReaderState extends State<_ComicReader> {
 
   @override
   Widget build(BuildContext context) {
+    imageUpscaleWatch(context, () {
+      if (mounted) widget.reload(_current, _fullScreen);
+    });
     switch (currentReaderControllerType) {
       // 按钮
       case ReaderControllerType.controller:
@@ -1073,6 +1077,7 @@ class _SettingPanelState extends State<_SettingPanel> {
             setState(() {});
           },
         ),
+        ...imageUpscaleTiles(context, setState, reader: true),
         _chooseTile(
           icon: Icons.straighten_sharp,
           title: "进度条位置",
@@ -1652,6 +1657,12 @@ class _ComicReaderGalleryState extends _ComicReaderState {
                     'image_${widget.chapter.id}_${widget.chapter.images[index]}_$reloadKey'),
                 image: imageProvider,
                 fit: BoxFit.contain,
+                frameBuilder: (context, child, frame, _) {
+                  if (frame == null) {
+                    return buildLoading(context, constraints.maxWidth, constraints.maxHeight);
+                  }
+                  return child;
+                },
                 loadingBuilder: (context, child, loadingProgress) {
                   if (loadingProgress == null) {
                     return child;
@@ -2113,6 +2124,16 @@ class _TwoPageGalleryReaderState extends _ComicReaderState {
                             : null,
                         image: leftIp,
                         fit: BoxFit.contain,
+                        frameBuilder: (context, child, frame, _) {
+                          if (frame == null) {
+                            return buildLoading(
+                              context,
+                              constraints.maxWidth / 2,
+                              constraints.maxHeight / 2,
+                            );
+                          }
+                          return child;
+                        },
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) {
                             return child;
@@ -2146,6 +2167,16 @@ class _TwoPageGalleryReaderState extends _ComicReaderState {
                             : null,
                         image: rightIp,
                         fit: BoxFit.contain,
+                        frameBuilder: (context, child, frame, _) {
+                          if (frame == null) {
+                            return buildLoading(
+                              context,
+                              constraints.maxWidth / 2,
+                              constraints.maxHeight / 2,
+                            );
+                          }
+                          return child;
+                        },
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) {
                             return child;
