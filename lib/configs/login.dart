@@ -146,6 +146,15 @@ Future fav(BuildContext buildContext) async {
   }
 }
 
+const signupPageUrl = "https://18comic.vip/signup";
+
+Future<void> openSignupPage(BuildContext context) async {
+  if (!await confirmDialog(context, "注册", "需要在网页端注册且成功登录一次")) {
+    return;
+  }
+  await openUrl(signupPageUrl);
+}
+
 Future login(String username, String password, BuildContext context) async {
   try {
     _loginState = LoginStatus.logging;
@@ -400,8 +409,12 @@ class _LoginDialogState extends State<_LoginDialog> {
               },
             ),
             Row(
-              mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                TextButton(
+                  onPressed: () => openSignupPage(context),
+                  child: const Text("注册"),
+                ),
+                const Spacer(),
                 Container(
                   margin: const EdgeInsets.all(10),
                   child: MaterialButton(

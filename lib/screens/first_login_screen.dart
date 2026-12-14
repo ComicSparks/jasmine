@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import '../basic/commons.dart';
 import '../configs/versions.dart';
@@ -23,7 +21,6 @@ class _FirstLoginScreenState extends State<FirstLoginScreen> {
   bool _logging = false;
   String _username = "";
   String _password = "";
-  int _onClickVersion = 0;
 
   Widget _usernameField() {
     return ListTile(
@@ -97,17 +94,13 @@ class _FirstLoginScreenState extends State<FirstLoginScreen> {
         actions: _logging
             ? []
             : [
-                IconButton(
-                  onPressed: () {
-                    setState(() {
-                      _onClickVersion++;
-                    });
-                    if (_onClickVersion >= 7) {
-                      openUrl(String.fromCharCodes(base64Decode(
-                          "aHR0cHM6Ly9qbWNvbWljMS5yb2Nrcy9zaWdudXA=")));
-                    }
-                  },
-                  icon: Text(currentVersion()),
+                TextButton(
+                  onPressed: () => openSignupPage(context),
+                  child: const Text("注册"),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Center(child: Text(currentVersion())),
                 ),
                 _saveButton,
               ],
