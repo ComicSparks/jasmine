@@ -246,46 +246,96 @@ class JMPageImage extends StatefulWidget {
   State<StatefulWidget> createState() => _JMPageImageState();
 }
 
-class _JMPageImageState extends State<JMPageImage> {
+final Map<String, Future<String>> _pageImageFetches = {};
+final Map<String, String> _pageImagePaths = {};
+
+class _JMPageImageState extends State<JMPageImage>
+    with AutomaticKeepAliveClientMixin {
   Future<String>? _future;
+  String? _path;
   Key _futureKey = UniqueKey();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  String get _cacheKey => '${widget.id}\n${widget.imageName}';
 
   @override
   void initState() {
     super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(covariant JMPageImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.id != widget.id || oldWidget.imageName != widget.imageName) {
+      _bind();
+    }
+  }
+
+  void _bind() {
+    final cached = _pageImagePaths[_cacheKey];
+    if (cached != null) {
+      _path = cached;
+      _future = Future.value(cached);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || widget.onTrueSize == null) return;
+        methods.imageSize(cached).then((size) {
+          if (!mounted) return;
+          widget.onTrueSize!(Size(size.w.toDouble(), size.h.toDouble()));
+        });
+      });
+      return;
+    }
+    _path = null;
     _future = _init();
   }
 
-  Future<String> _init() async {
-    final _path = await methods.jmPageImage(widget.id, widget.imageName);
-    if (widget.onTrueSize != null) {
-      ImageSize size = await methods.imageSize(_path);
-      widget.onTrueSize!(Size(size.w.toDouble(), size.h.toDouble()));
-    }
-    return _path;
+  Future<String> _init() {
+    return _pageImageFetches.putIfAbsent(_cacheKey, () async {
+      final path = await methods.jmPageImage(widget.id, widget.imageName);
+      _pageImagePaths[_cacheKey] = path;
+      return path;
+    }).then((path) async {
+      _path = path;
+      if (widget.onTrueSize != null) {
+        final size = await methods.imageSize(path);
+        widget.onTrueSize!(Size(size.w.toDouble(), size.h.toDouble()));
+      }
+      return path;
+    });
   }
 
   void _reload() {
-    if (mounted) {
-      // 先清除旧的 Future，然后创建新的
+    if (!mounted) return;
+    _pageImageFetches.remove(_cacheKey);
+    _pageImagePaths.remove(_cacheKey);
+    setState(() {
+      _path = null;
+      _future = null;
+      _futureKey = UniqueKey();
+    });
+    Future.microtask(() {
+      if (!mounted) return;
       setState(() {
-        _future = null;
-        _futureKey = UniqueKey();
+        _future = _init();
       });
-      // 在下一帧创建新的 Future，确保 FutureBuilder 完全重建
-      Future.microtask(() {
-        if (mounted) {
-          setState(() {
-            _future = _init();
-          });
-        }
-      });
-    }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    // 如果 future 为 null，显示加载状态
+    super.build(context);
+    final path = _path ?? _pageImagePaths[_cacheKey];
+    if (path != null) {
+      return buildFile(
+        context,
+        path,
+        widget.width,
+        widget.height,
+      );
+    }
     if (_future == null) {
       return buildLoading(
         context,
