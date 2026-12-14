@@ -8,7 +8,6 @@ import 'dart:io';
 import 'dart:ui' as ui show Codec, instantiateImageCodec;
 
 import 'package:jasmine/basic/methods.dart';
-import 'package:jasmine/configs/image_upscale.dart';
 import 'package:jasmine/screens/components/types.dart';
 
 import '../file_photo_view_screen.dart';
@@ -62,23 +61,11 @@ class PageImageProvider extends ImageProvider<PageImageProvider> {
   final int id;
   final String imageName;
   final double scale;
-  final bool upscale;
-  final String upscaleKey;
 
-  PageImageProvider(this.id, this.imageName, {this.scale = 1.0, this.upscale = true})
-      : upscaleKey = upscale ? imageUpscaleKey() : '';
+  PageImageProvider(this.id, this.imageName, {this.scale = 1.0});
 
   @override
   ImageStreamCompleter loadImage(PageImageProvider key, ImageDecoderCallback decode) {
-    if (upscale) {
-      return upscaleImageStream(
-        sourceId: '$id\n$imageName',
-        locate: () async {
-          final localPath = await methods.jmPageImage(id, imageName);
-          return (path: localPath, root: directoryRoot(localPath));
-        },
-      );
-    }
     return MultiFrameImageStreamCompleter(
       codec: _loadAsync(key),
       scale: key.scale,
@@ -92,7 +79,9 @@ class PageImageProvider extends ImageProvider<PageImageProvider> {
 
   Future<ui.Codec> _loadAsync(PageImageProvider key) async {
     assert(key == this);
-    return ui.instantiateImageCodec(await File(await methods.jmPageImage(id, imageName)).readAsBytes());
+    return ui.instantiateImageCodec(
+      await File(await methods.jmPageImage(id, imageName)).readAsBytes(),
+    );
   }
 
   @override
@@ -101,12 +90,11 @@ class PageImageProvider extends ImageProvider<PageImageProvider> {
     final PageImageProvider typedOther = other;
     return id == typedOther.id &&
         imageName == typedOther.imageName &&
-        scale == typedOther.scale &&
-        upscaleKey == typedOther.upscaleKey;
+        scale == typedOther.scale;
   }
 
   @override
-  int get hashCode => Object.hash(id, imageName, scale, upscaleKey);
+  int get hashCode => Object.hash(id, imageName, scale);
 
   @override
   String toString() => '$runtimeType('
@@ -305,25 +293,13 @@ class _JMPageImageState extends State<JMPageImage> {
         widget.height,
       );
     }
-    return Image(
-      image: PageImageProvider(widget.id, widget.imageName, upscale: true),
-      width: widget.width,
-      height: widget.height,
-      fit: BoxFit.contain,
-      frameBuilder: (context, child, frame, _) {
-        if (frame == null) return buildLoading(context, widget.width, widget.height);
-        return child;
-      },
-      errorBuilder: (context, error, stack) {
-        return pathFutureImage(
-          context,
-          _future!,
-          widget.width,
-          widget.height,
-          key: _futureKey,
-          onReload: _reload,
-        );
-      },
+    return pathFutureImage(
+      context,
+      _future!,
+      widget.width,
+      widget.height,
+      key: _futureKey,
+      onReload: _reload,
     );
   }
 }
