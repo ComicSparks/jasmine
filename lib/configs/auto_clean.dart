@@ -18,7 +18,9 @@ Future initAutoClean() async {
     autoClean = (3600 * 24 * 7).toString();
     await methods.saveProperty(_propertyName, autoClean);
   }
-  await methods.autoClean();
+  try {
+    await methods.autoClean();
+  } catch (_) {}
 }
 
 String autoCleanName() {

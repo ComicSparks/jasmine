@@ -481,9 +481,9 @@ class Methods {
         .cast<SearchHistory>();
   }
 
-  /// 下载列表
-  Future<List<DownloadAlbum>> allDownloads() async {
-    return List.of(jsonDecode(await _invoke("all_downloads", "")))
+  /// 下载列表。sort 为 download 或 view，空字符串按阅读时间。
+  Future<List<DownloadAlbum>> allDownloads({String sort = ""}) async {
+    return List.of(jsonDecode(await _invoke("all_downloads", sort)))
         .map((e) => DownloadAlbum.fromJson(e))
         .toList()
         .cast<DownloadAlbum>();

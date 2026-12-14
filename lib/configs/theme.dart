@@ -41,13 +41,9 @@ ThemeData _buildAppTheme(ColorScheme scheme, Brightness brightness) {
   final navLabelStyle = (textTheme.labelSmall ??
           const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))
       .copyWith(fontWeight: FontWeight.w600);
-  final statusBarIconBrightness =
-      brightness == Brightness.light ? Brightness.dark : Brightness.light;
-  final statusBarBrightness = statusBarIconBrightness;
-  final statusBarOverlay = SystemUiOverlayStyle(
+  final statusBarOverlay = statusBarOverlayFor(
+    brightness,
     statusBarColor: scheme.surface,
-    statusBarIconBrightness: statusBarIconBrightness,
-    statusBarBrightness: statusBarBrightness,
   );
 
   return ThemeData(
@@ -208,18 +204,46 @@ ThemeData _buildAppTheme(ColorScheme scheme, Brightness brightness) {
   );
 }
 
+/// iOS 的 statusBarBrightness 表示状态栏背景亮度，和 Android 的图标亮度相反。
+SystemUiOverlayStyle statusBarOverlayFor(
+  Brightness brightness, {
+  Color? statusBarColor,
+}) {
+  final lightBackground = brightness == Brightness.light;
+  return SystemUiOverlayStyle(
+    statusBarColor: statusBarColor,
+    statusBarIconBrightness:
+        lightBackground ? Brightness.dark : Brightness.light,
+    statusBarBrightness: lightBackground ? Brightness.light : Brightness.dark,
+  );
+}
+
+Brightness _resolvedBrightness() {
+  if (theme == "1") {
+    return Brightness.light;
+  }
+  if (theme == "2") {
+    return Brightness.dark;
+  }
+  return WidgetsBinding.instance.platformDispatcher.platformBrightness;
+}
+
+void applyStatusBarStyle() {
+  SystemChrome.setSystemUIOverlayStyle(
+    statusBarOverlayFor(_resolvedBrightness()),
+  );
+}
+
 Future initTheme() async {
   SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.edgeToEdge,
     overlays: SystemUiOverlay.values,
   );
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-  ));
   theme = await methods.loadProperty(_propertyName);
   if (theme == "") {
     theme = "0";
   }
+  applyStatusBarStyle();
   themeEvent.broadcast();
 }
 
@@ -234,6 +258,7 @@ Future chooseTheme(BuildContext context) async {
   if (choose != null) {
     await methods.saveProperty(_propertyName, choose);
     theme = choose;
+    applyStatusBarStyle();
     themeEvent.broadcast();
   }
 }
