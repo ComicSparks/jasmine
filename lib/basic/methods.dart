@@ -124,6 +124,10 @@ class Methods {
     return _invoke("init_dart2", "");
   }
 
+  Future autoClean() {
+    return _invoke("auto_clean", "");
+  }
+
   Future setMetricsVersion(String version) {
     return _invoke("set_metrics_version", version);
   }
