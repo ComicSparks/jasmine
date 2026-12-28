@@ -22,6 +22,7 @@ import 'package:jasmine/configs/pager_cover_rate.dart';
 import 'package:jasmine/configs/passed.dart';
 import 'package:jasmine/configs/proxy.dart';
 import 'package:jasmine/configs/reader_side_inset.dart';
+import 'package:jasmine/configs/reader_image_gap.dart';
 import 'package:jasmine/configs/reader_wheel.dart';
 import 'package:jasmine/configs/reader_zoom_scale.dart';
 import 'package:jasmine/configs/recommend_links.dart';
@@ -76,6 +77,7 @@ Future initConfigs(BuildContext context) async {
   await initDragRegionLock();
   await initReaderZoomScale();
   await initReaderSideInset();
+  await initReaderImageGap();
   await initReaderWheel();
   await initPagerColumnCount();
   await initPagerCoverRate();

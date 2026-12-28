@@ -18,6 +18,7 @@ import 'package:jasmine/configs/reader_direction.dart';
 import 'package:jasmine/configs/reader_slider_position.dart';
 import 'package:jasmine/configs/reader_type.dart';
 import 'package:jasmine/configs/reader_side_inset.dart';
+import 'package:jasmine/configs/reader_image_gap.dart';
 import 'package:jasmine/configs/reader_wheel.dart';
 import 'package:jasmine/configs/reader_zoom_scale.dart';
 import 'package:jasmine/configs/two_page_direction.dart';
@@ -352,6 +353,7 @@ abstract class _ComicReaderState extends State<_ComicReader> {
     }
     _rebuildSeriesCache();
     readerSideInsetListenable.addListener(_onSideInsetChanged);
+    readerImageGapListenable.addListener(_onSideInsetChanged);
     super.initState();
   }
 
@@ -370,6 +372,7 @@ abstract class _ComicReaderState extends State<_ComicReader> {
   @override
   void dispose() {
     readerSideInsetListenable.removeListener(_onSideInsetChanged);
+    readerImageGapListenable.removeListener(_onSideInsetChanged);
     _readerControllerEvent.unsubscribe(_onPageControl);
     if (currentVolumeKeyControl()) {
       delVolumeListen();
@@ -1187,6 +1190,28 @@ class _SettingPanelState extends State<_SettingPanel> {
             setState(() {});
           },
         ),
+        _chooseTile(
+          icon: Icons.format_line_spacing,
+          title: "图片间距方式",
+          value: readerImageGapModeName(),
+          onTap: () async {
+            await chooseReaderImageGapMode(context);
+            setState(() {});
+          },
+        ),
+        _sliderTile(
+          icon: Icons.expand,
+          title: "图片间距",
+          valueLabel: readerImageGapValueLabel(readerImageGap),
+          min: 0,
+          max: readerImageGapMax,
+          divisions: readerImageGapMax.toInt(),
+          value: readerImageGap.clamp(0, readerImageGapMax).toDouble(),
+          onChanged: (value) async {
+            await setReaderImageGap(value.roundToDouble());
+            setState(() {});
+          },
+        ),
         _sliderTile(
           icon: Icons.zoom_out_map,
           title: "缩小最小倍数",
@@ -1491,7 +1516,7 @@ class _ComicReaderWebToonState extends _ComicReaderState {
             ),
           );
         }
-        return zoomable.ZoomablePositionedList.builder(
+        return zoomable.ZoomablePositionedList.separated(
           enableZoom: false,
           onPointerScroll: _wheel.onScroll,
           scrollOffsetController: _scrollOffsetController,
@@ -1502,6 +1527,12 @@ class _ComicReaderWebToonState extends _ComicReaderState {
           reverse: widget.readerDirection == ReaderDirection.rightToLeft,
           padding: _webToonPadding(
               widget.readerDirection == ReaderDirection.topToBottom),
+          separatorBuilder: (context, index) => readerImageGapSeparator(
+            index: index,
+            imageCount: _images.length,
+            gap: readerImageGapOf(constraints, verticalReader: widget.readerDirection == ReaderDirection.topToBottom),
+            verticalReader: widget.readerDirection == ReaderDirection.topToBottom,
+          ),
           itemScrollController: _itemScrollController,
           itemPositionsListener: _itemPositionsListener,
           itemCount: widget.chapter.images.length + 1,
@@ -1924,7 +1955,7 @@ class _ListViewReaderState extends _ComicReaderState {
             ),
           );
         }
-        return zoomable.ZoomablePositionedList.builder(
+        return zoomable.ZoomablePositionedList.separated(
           onPointerScroll: _wheel.onScroll,
           scrollOffsetController: _scrollOffsetController,
           gestureSpeed: currentGestureSpeed(),
@@ -1946,6 +1977,12 @@ class _ListViewReaderState extends _ComicReaderState {
           reverse: widget.readerDirection == ReaderDirection.rightToLeft,
           padding: _webToonPadding(
               widget.readerDirection == ReaderDirection.topToBottom),
+          separatorBuilder: (context, index) => readerImageGapSeparator(
+            index: index,
+            imageCount: _images.length,
+            gap: readerImageGapOf(constraints, verticalReader: widget.readerDirection == ReaderDirection.topToBottom),
+            verticalReader: widget.readerDirection == ReaderDirection.topToBottom,
+          ),
           itemScrollController: _itemScrollController,
           itemPositionsListener: _itemPositionsListener,
           itemCount: widget.chapter.images.length + 1,
