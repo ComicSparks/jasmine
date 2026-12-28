@@ -6,12 +6,16 @@ import 'package:jasmine/basic/commons.dart';
 import 'package:jasmine/basic/log.dart';
 import 'package:jasmine/basic/methods.dart';
 import 'package:jasmine/configs/pager_controller_mode.dart';
+import 'package:jasmine/configs/pager_view_mode.dart';
 import 'package:jasmine/screens/comic_info_screen.dart';
 import 'package:jasmine/screens/components/content_builder.dart';
 import 'package:jasmine/screens/components/types.dart';
 
 import '../../configs/is_pro.dart';
 import 'comic_list.dart';
+import 'floating_tab_bar.dart';
+import 'pager_capsule.dart';
+import 'text_tabs.dart';
 
 const _noProMax = 5;
 
@@ -19,11 +23,17 @@ class ComicPager extends StatefulWidget {
   final Future<InnerComicPage> Function(int page) onPage;
   final List<ComicLongPressMenuItem>? longPressMenuItems;
   final List<Widget>? appendList;
+  final bool selecting;
+  final Set<int> selectedIds;
+  final ValueChanged<ComicBasic>? onToggleSelect;
 
   const ComicPager(
       {required this.onPage,
       this.longPressMenuItems,
       this.appendList,
+      this.selecting = false,
+      this.selectedIds = const {},
+      this.onToggleSelect,
       Key? key})
       : super(key: key);
 
@@ -55,12 +65,18 @@ class _ComicPagerState extends State<ComicPager> {
         return _StreamPager(
             onPage: widget.onPage,
             longPressMenuItems: widget.longPressMenuItems,
-            appendList: widget.appendList);
+            appendList: widget.appendList,
+            selecting: widget.selecting,
+            selectedIds: widget.selectedIds,
+            onToggleSelect: widget.onToggleSelect);
       case PagerControllerMode.pager:
         return _PagerPager(
             onPage: widget.onPage,
             longPressMenuItems: widget.longPressMenuItems,
-            appendList: widget.appendList);
+            appendList: widget.appendList,
+            selecting: widget.selecting,
+            selectedIds: widget.selectedIds,
+            onToggleSelect: widget.onToggleSelect);
     }
   }
 }
@@ -69,12 +85,18 @@ class _StreamPager extends StatefulWidget {
   final Future<InnerComicPage> Function(int page) onPage;
   final List<ComicLongPressMenuItem>? longPressMenuItems;
   final List<Widget>? appendList;
+  final bool selecting;
+  final Set<int> selectedIds;
+  final ValueChanged<ComicBasic>? onToggleSelect;
 
   const _StreamPager(
       {Key? key,
       required this.onPage,
       this.longPressMenuItems,
-      this.appendList})
+      this.appendList,
+      this.selecting = false,
+      this.selectedIds = const {},
+      this.onToggleSelect})
       : super(key: key);
 
   @override
@@ -185,6 +207,7 @@ class _StreamPagerState extends State<_StreamPager> {
   @override
   void initState() {
     proEvent.subscribe(_setState);
+    currentPagerViewModeEvent.subscribe(_replaceScrollController);
     _controller = ScrollController();
     _join();
     super.initState();
@@ -193,69 +216,49 @@ class _StreamPagerState extends State<_StreamPager> {
   @override
   void dispose() {
     proEvent.unsubscribe(_setState);
+    currentPagerViewModeEvent.unsubscribe(_replaceScrollController);
     _textEditController.dispose();
     _controller.dispose();
     super.dispose();
   }
 
+  void _replaceScrollController(_) {
+    final previous = _controller;
+    _controller = ScrollController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      previous.dispose();
+    });
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   void _onScroll() {
-    if (_joining || _nextPage > _maxPage || _noPro) {
+    if (_joining || _nextPage > _maxPage || _noPro || !_controller.hasClients) {
       return;
     }
-    if (_controller.position.pixels + 100 >
-        _controller.position.maxScrollExtent) {
+    final position = _controller.position;
+    if (!position.hasPixels || !position.hasContentDimensions) {
+      return;
+    }
+    if (position.pixels + 100 > position.maxScrollExtent) {
       _join();
     }
   }
 
   Widget? _buildLoadingCard() {
     if (_noPro) {
-      return Card(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.only(top: 10, bottom: 10),
-              child: const Icon(Icons.power_off_outlined),
-            ),
-            const Text(
-              '$_noProMax页以上需要发电鸭',
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
+      return const NextPageCapsule(text: '$_noProMax页以上需要发电鸭');
     }
     if (_joining) {
-      return Card(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.only(top: 10, bottom: 10),
-              child: const CupertinoActivityIndicator(
-                radius: 14,
-              ),
-            ),
-            const Text('加载中'),
-          ],
-        ),
-      );
+      return const NextPageCapsule(text: '加载中', busy: true);
     }
     if (!_joinSuccess) {
-      return Card(
-        child: InkWell(
-          onTap: () {
-            _join();
-          },
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.only(top: 10, bottom: 10),
-                child: const Icon(Icons.sync_problem_rounded),
-              ),
-              const Text('出错, 点击重试'),
-            ],
-          ),
-        ),
+      return NextPageCapsule(
+        text: '出错, 点击重试',
+        onTap: () {
+          _join();
+        },
       );
     }
     return null;
@@ -278,6 +281,9 @@ class _StreamPagerState extends State<_StreamPager> {
                   ]
                 : widget.appendList,
             longPressMenuItems: widget.longPressMenuItems,
+            selecting: widget.selecting,
+            selectedIds: widget.selectedIds,
+            onToggleSelect: widget.onToggleSelect,
           ),
         ),
       ],
@@ -292,9 +298,9 @@ class _StreamPagerState extends State<_StreamPager> {
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              width: .5,
+              width: .6,
               style: BorderStyle.solid,
-              color: Colors.grey[200]!,
+              color: softDividerColor(context),
             ),
           ),
         ),
@@ -326,12 +332,18 @@ class _PagerPager extends StatefulWidget {
   final Future<InnerComicPage> Function(int page) onPage;
   final List<ComicLongPressMenuItem>? longPressMenuItems;
   final List<Widget>? appendList;
+  final bool selecting;
+  final Set<int> selectedIds;
+  final ValueChanged<ComicBasic>? onToggleSelect;
 
   const _PagerPager(
       {Key? key,
       required this.onPage,
       this.longPressMenuItems,
-      this.appendList})
+      this.appendList,
+      this.selecting = false,
+      this.selectedIds = const {},
+      this.onToggleSelect})
       : super(key: key);
 
   @override
@@ -388,135 +400,121 @@ class _PagerPagerState extends State<_PagerPager> {
         });
       },
       successBuilder: (BuildContext context, AsyncSnapshot<dynamic> snapshot) {
-        return Scaffold(
-          appBar: _buildPagerBar(),
-          body: ComicList(
-            appendList: widget.appendList,
-            data: _data,
-            longPressMenuItems: widget.longPressMenuItems,
-          ),
+        return Column(
+          children: [
+            _pagerCapsule(),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
+                children: [
+                  ComicList(
+                    inScroll: true,
+                    appendList: widget.appendList,
+                    data: _data,
+                    longPressMenuItems: widget.longPressMenuItems,
+                    selecting: widget.selecting,
+                    selectedIds: widget.selectedIds,
+                    onToggleSelect: widget.onToggleSelect,
+                  ),
+                  if (widget.appendList == null || widget.appendList!.isEmpty)
+                    NextPageCapsule(
+                      text: '下一页',
+                      enabled: _currentPage < _maxPage,
+                      onTap: _goNextPage,
+                    ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );
   }
 
-  PreferredSize _buildPagerBar() {
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(50),
-      child: Container(
-        padding: const EdgeInsets.only(left: 10, right: 10),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              width: .5,
-              style: BorderStyle.solid,
-              color: Colors.grey[200]!,
+  Widget _pagerCapsule() {
+    return PagerCapsule(
+      page: _currentPage,
+      pages: _maxPage,
+      quiet: true,
+      onPrev: () {
+        if (_currentPage > 1) {
+          setState(() {
+            _currentPage = _currentPage - 1;
+            _pageFuture = _load();
+            _pageKey = UniqueKey();
+          });
+        }
+      },
+      onNext: _goNextPage,
+      onJump: _jumpPage,
+    );
+  }
+
+  void _goNextPage() {
+    if (_currentPage < _maxPage) {
+      if (!isPro && _currentPage + 1 > _noProMax) {
+        defaultToast(context, "$_noProMax页以上需要发电鸭");
+        return;
+      }
+      setState(() {
+        _currentPage = _currentPage + 1;
+        _pageFuture = _load();
+        _pageKey = UniqueKey();
+      });
+    }
+  }
+
+  void _jumpPage() {
+    if (!isPro) {
+      defaultToast(context, "发电才能跳页哦~");
+      return;
+    }
+    _textEditController.clear();
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          content: Card(
+            child: TextField(
+              controller: _textEditController,
+              decoration: const InputDecoration(
+                labelText: "请输入页数：",
+              ),
+              keyboardType: TextInputType.number,
+              inputFormatters: <TextInputFormatter>[
+                FilteringTextInputFormatter.allow(RegExp(r'\d+')),
+              ],
             ),
           ),
-        ),
-        child: SizedBox(
-          height: 50,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              InkWell(
-                onTap: () {
-                  if (!isPro) {
-                    defaultToast(context, "发电才能跳页哦~");
-                    return;
-                  }
-                  _textEditController.clear();
-                  showDialog(
-                    context: context,
-                    builder: (context) {
-                      return AlertDialog(
-                        content: Card(
-                          child: TextField(
-                            controller: _textEditController,
-                            decoration: const InputDecoration(
-                              labelText: "请输入页数：",
-                            ),
-                            keyboardType: TextInputType.number,
-                            inputFormatters: <TextInputFormatter>[
-                              FilteringTextInputFormatter.allow(RegExp(r'\d+')),
-                            ],
-                          ),
-                        ),
-                        actions: <Widget>[
-                          MaterialButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                            },
-                            child: const Text('取消'),
-                          ),
-                          MaterialButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              var text = _textEditController.text;
-                              if (text.isEmpty || text.length > 5) {
-                                return;
-                              }
-                              var num = int.parse(text);
-                              if (num == 0 || num > _maxPage) {
-                                return;
-                              }
-                              setState(() {
-                                _currentPage = num;
-                                _pageFuture = _load();
-                                _pageKey = UniqueKey();
-                              });
-                            },
-                            child: const Text('确定'),
-                          ),
-                        ],
-                      );
-                    },
-                  );
-                },
-                child: Row(
-                  children: [
-                    Text("第 $_currentPage / $_maxPage 页"),
-                  ],
-                ),
-              ),
-              Row(
-                children: [
-                  MaterialButton(
-                    minWidth: 0,
-                    onPressed: () {
-                      if (_currentPage > 1) {
-                        setState(() {
-                          _currentPage = _currentPage - 1;
-                          _pageFuture = _load();
-                          _pageKey = UniqueKey();
-                        });
-                      }
-                    },
-                    child: const Text('上一页'),
-                  ),
-                  MaterialButton(
-                    minWidth: 0,
-                    onPressed: () {
-                      if (_currentPage < _maxPage) {
-                        if (!isPro && _currentPage + 1 > _noProMax) {
-                          defaultToast(context, "$_noProMax页以上需要发电鸭");
-                          return;
-                        }
-                        setState(() {
-                          _currentPage = _currentPage + 1;
-                          _pageFuture = _load();
-                          _pageKey = UniqueKey();
-                        });
-                      }
-                    },
-                    child: const Text('下一页'),
-                  )
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+          actions: <Widget>[
+            MaterialButton(
+              onPressed: () {
+                Navigator.pop(context);
+              },
+              child: const Text('取消'),
+            ),
+            MaterialButton(
+              onPressed: () {
+                Navigator.pop(context);
+                var text = _textEditController.text;
+                if (text.isEmpty || text.length > 5) {
+                  return;
+                }
+                var num = int.parse(text);
+                if (num == 0 || num > _maxPage) {
+                  return;
+                }
+                setState(() {
+                  _currentPage = num;
+                  _pageFuture = _load();
+                  _pageKey = UniqueKey();
+                });
+              },
+              child: const Text('确定'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -14,8 +14,10 @@ import 'comic_download_screen.dart';
 import 'comic_reader_screen.dart';
 import 'components/comic_comments_list.dart';
 import 'components/continue_read_button.dart';
+import 'components/expanding_detail_bar.dart';
 import 'components/my_flat_button.dart';
 import 'components/right_click_pop.dart';
+import 'components/text_tabs.dart';
 
 class ComicInfoScreen extends StatefulWidget {
   final int comicId;
@@ -31,11 +33,26 @@ class ComicInfoScreen extends StatefulWidget {
 class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
   var _favouriteLoading = false;
   var _tabIndex = 0;
+  final _scroll = ScrollController();
+  var _titleExpanded = false;
   late Future<AlbumResponse> _albumFuture = methods.album(
     widget.comicId,
     ignoreViewLog: currentIgnoreVewLog(),
   );
   late Future<ViewLog?> _viewFuture = methods.findViewLog(widget.comicId);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final expanded = _scroll.offset > detailTitleRevealOffset;
+    if (expanded != _titleExpanded) {
+      setState(() => _titleExpanded = expanded);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -52,6 +69,8 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
 
   @override
   void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
     routeObserver.unsubscribe(this);
     super.dispose();
   }
@@ -62,89 +81,21 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
   }
 
   Widget buildScreen(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
-        title: widget.simple != null
-            ? CcText(widget.simple?.name ?? "")
-            : FutureBuilder(
-                future: _albumFuture,
-                builder: (BuildContext context,
-                    AsyncSnapshot<AlbumResponse> snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done ||
-                      snapshot.hasError) {
-                    return const Text("");
-                  }
-                  return CcText(snapshot.requireData.name);
-                },
-              ), //
-        actions: [
-          FutureBuilder(
-            future: _albumFuture,
-            builder: (
-              BuildContext context,
-              AsyncSnapshot<AlbumResponse> snapshot,
-            ) {
-              if (snapshot.connectionState != ConnectionState.done ||
-                  snapshot.hasError) {
-                return Container();
-              }
-              return IconButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (BuildContext context) {
-                      return ComicDownloadScreen(
-                        snapshot.requireData,
-                      );
-                    }),
-                  );
-                },
-                icon: const Icon(Icons.download),
-              );
-            },
-          ),
-          FutureBuilder(
-            future: _albumFuture,
-            builder: (
-              BuildContext context,
-              AsyncSnapshot<AlbumResponse> snapshot,
-            ) {
-              if (snapshot.hasError ||
-                  snapshot.connectionState != ConnectionState.done) {
-                return Container();
-              }
-              if (_favouriteLoading) {
-                return IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.sync,
-                  ),
-                );
-              }
-              return IconButton(
-                onPressed: () {
-                  _changeFavourite(snapshot.requireData);
-                },
-                icon: Icon(
-                  snapshot.requireData.isFavorite
-                      ? Icons.bookmark
-                      : Icons.bookmark_border,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
+      body: Stack(
+        children: [
+          Positioned.fill(
+            top: detailBarCollapsedHeight(context),
+            child: SingleChildScrollView(
+              controller: _scroll,
+              child: Column(
+                children: [
             widget.simple != null
                 ? FutureBuilder(
                     future: _albumFuture,
                     builder: (a, b) {
                       if (b.connectionState != ConnectionState.done) {
-                        return ComicInfoCard(widget.simple!, link: true);
+                        return ComicInfoCard(widget.simple!, link: true, flat: true);
                       }
                       return Container();
                     })
@@ -165,10 +116,10 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
               ) {
                 AlbumResponse album = snapshot.requireData;
 
-                var _tabs = <Widget>[
-                  Tab(text: '章节 (${album.series.length})'),
-                  Tab(text: '评论 (${album.commentTotal})'),
-                  Tab(text: '推荐 (${album.relatedList.length})'),
+                final tabLabels = [
+                  '章节 (${album.series.length})',
+                  '评论 (${album.commentTotal})',
+                  '推荐 (${album.relatedList.length})',
                 ];
 
                 final _views = [
@@ -188,55 +139,123 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
                     ComicInfoCard(
                       albumToSimple(album, widget.simple),
                       link: true,
+                      flat: true,
                     ),
                     _buildTags(album.tags),
                     ...(album.description.isEmpty
                         ? []
                         : [
-                            const Divider(),
+                            softDivider(context),
                             Container(
                               padding: const EdgeInsets.all(10),
                               child: SelectableText(album.description),
                             ),
                           ]),
-                    const Divider(),
-                    DefaultTabController(
-                      length: _tabs.length,
-                      child: Column(
-                        children: [
-                          Container(
-                            height: 40,
-                            color:
-                                theme.colorScheme.secondary.withOpacity(.025),
-                            child: TabBar(
-                              tabs: _tabs,
-                              indicatorColor: theme.colorScheme.secondary,
-                              labelColor: theme.colorScheme.secondary,
-                              unselectedLabelColor:
-                                  theme.textTheme.bodyMedium?.color,
-                              onTap: (val) async {
-                                setState(() {
-                                  _tabIndex = val;
-                                });
-                              },
-                            ),
-                          ),
-                          SafeArea(
-                            top: false,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 46),
-                              child: _views[_tabIndex],
-                            ),
-                          ),
-                        ],
+                    softDivider(context),
+                    TextTabs(
+                      labels: tabLabels,
+                      index: _tabIndex,
+                      onChanged: (val) {
+                        setState(() {
+                          _tabIndex = val;
+                        });
+                      },
+                      equalWidth: true,
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 46),
+                        child: _views[_tabIndex],
                       ),
                     ),
                   ],
                 );
               },
             ),
-          ],
-        ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ExpandingDetailBar(
+            expanded: _titleExpanded,
+            title: widget.simple != null
+                ? CcText(widget.simple?.name ?? "")
+                : FutureBuilder(
+                    future: _albumFuture,
+                    builder: (BuildContext context,
+                        AsyncSnapshot<AlbumResponse> snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done ||
+                          snapshot.hasError) {
+                        return const Text("");
+                      }
+                      return CcText(snapshot.requireData.name);
+                    },
+                  ),
+            actions: [
+              FutureBuilder(
+                future: _albumFuture,
+                builder: (
+                  BuildContext context,
+                  AsyncSnapshot<AlbumResponse> snapshot,
+                ) {
+                  if (snapshot.connectionState != ConnectionState.done ||
+                      snapshot.hasError) {
+                    return Container();
+                  }
+                  return IconButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (BuildContext context) {
+                          return ComicDownloadScreen(
+                            snapshot.requireData,
+                          );
+                        }),
+                      );
+                    },
+                    icon: const Icon(Icons.download),
+                  );
+                },
+              ),
+              FutureBuilder(
+                future: _albumFuture,
+                builder: (
+                  BuildContext context,
+                  AsyncSnapshot<AlbumResponse> snapshot,
+                ) {
+                  if (snapshot.hasError ||
+                      snapshot.connectionState != ConnectionState.done) {
+                    return Container();
+                  }
+                  if (_favouriteLoading) {
+                    return IconButton(
+                      onPressed: () {},
+                      icon: const Icon(
+                        Icons.sync,
+                      ),
+                    );
+                  }
+                  return IconButton(
+                    onPressed: () {
+                      _changeFavourite(snapshot.requireData);
+                    },
+                    icon: Icon(
+                      snapshot.requireData.isFavorite
+                          ? Icons.bookmark
+                          : Icons.bookmark_border,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          ),
+        ],
       ),
     );
   }
@@ -248,8 +267,12 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
           width: constraints.maxWidth,
           padding: const EdgeInsets.all(10),
           child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: tags.map((e) {
+              final scheme = Theme.of(context).colorScheme;
               return InkWell(
+                borderRadius: BorderRadius.circular(999),
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (BuildContext context) {
@@ -258,34 +281,19 @@ class _ComicInfoScreenState extends State<ComicInfoScreen> with RouteAware {
                   );
                 },
                 child: Container(
-                  padding: const EdgeInsets.only(
-                    left: 10,
-                    right: 10,
-                    top: 3,
-                    bottom: 3,
-                  ),
-                  margin: const EdgeInsets.only(
-                    left: 5,
-                    right: 5,
-                    top: 3,
-                    bottom: 3,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.pink.shade100,
-                    border: Border.all(
-                      style: BorderStyle.solid,
-                      color: Colors.pink.shade400,
-                    ),
-                    borderRadius: const BorderRadius.all(Radius.circular(30)),
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: CcText(
                     e,
                     style: TextStyle(
-                      color: Colors.pink.shade500,
-                      height: 1.4,
-                    ),
-                    strutStyle: const StrutStyle(
-                      height: 1.4,
+                      fontSize: 12.5,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -491,6 +499,9 @@ class _ComicRelatedListState extends State<_ComicRelatedList>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ComicList(data: widget.relatedList, inScroll: true);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: ComicList(data: widget.relatedList, inScroll: true),
+    );
   }
 }

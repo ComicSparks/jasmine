@@ -9,6 +9,7 @@ import 'package:jasmine/screens/components/types.dart';
 import '../../basic/commons.dart';
 import '../../configs/content_convert.dart';
 import 'comic_info_card.dart';
+import 'floating_tab_bar.dart';
 import 'images.dart';
 
 class ComicList extends StatefulWidget {
@@ -18,6 +19,9 @@ class ComicList extends StatefulWidget {
   final ScrollController? controller;
   final Function? onScroll;
   final List<ComicLongPressMenuItem>? longPressMenuItems;
+  final bool selecting;
+  final Set<int> selectedIds;
+  final ValueChanged<ComicBasic>? onToggleSelect;
 
   const ComicList({
     Key? key,
@@ -27,6 +31,9 @@ class ComicList extends StatefulWidget {
     this.inScroll = false,
     this.onScroll,
     this.longPressMenuItems,
+    this.selecting = false,
+    this.selectedIds = const {},
+    this.onToggleSelect,
   }) : super(key: key);
 
   @override
@@ -79,23 +86,21 @@ class _ComicListState extends State<ComicList> {
 
   Widget _buildInfoCard(ComicBasic comic) {
     if (_isSealed(comic)) {
+      final scheme = Theme.of(context).colorScheme;
       return Container(
-        padding: const EdgeInsets.only(top: 5, bottom: 5, left: 10, right: 10),
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: Theme.of(context).dividerColor,
-            ),
-          ),
+          color: scheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           children: [
-            SizedBox(
-              width: 100 * 3 / 4,
-              height: 100,
-              child: Card(
-                shape: coverShape,
-                clipBehavior: Clip.antiAlias,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                width: 100 * 3 / 4,
+                height: 100,
                 child: _buildSealedCoverPlaceholder(
                   constraints: const BoxConstraints(),
                 ),
@@ -155,23 +160,22 @@ class _ComicListState extends State<ComicList> {
     for (var i = 0; i < widget.data.length; i++) {
       final sealed = _isSealed(widget.data[i]);
       widgets.add(GestureDetector(
-        onTap: sealed
-            ? null
-            : () {
-                _pushToComicInfo(widget.data[i]);
-              },
+        onTap: sealed ? null : () => _tapComic(widget.data[i]),
         onLongPress: sealed ? null : _longPressCallback(i),
-        child: Card(
-          shape: coverShape,
-          clipBehavior: Clip.antiAlias,
-          child: LayoutBuilder(
-            builder: (BuildContext context, BoxConstraints constraints) {
-              return _buildCoverByRate(
-                comic: widget.data[i],
-                constraints: constraints,
-                index: i,
-              );
-            },
+        child: _selectMark(
+          widget.data[i],
+          Card(
+            shape: coverShape,
+            clipBehavior: Clip.antiAlias,
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                return _buildCoverByRate(
+                  comic: widget.data[i],
+                  constraints: constraints,
+                  index: i,
+                );
+              },
+            ),
           ),
         ),
       ));
@@ -209,6 +213,7 @@ class _ComicListState extends State<ComicList> {
       crossAxisCount: pagerColumnNumber,
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
       children: widgets,
     );
     return NotificationListener(
@@ -225,13 +230,9 @@ class _ComicListState extends State<ComicList> {
     for (var i = 0; i < widget.data.length; i++) {
       final sealed = _isSealed(widget.data[i]);
       widgets.add(GestureDetector(
-        onTap: sealed
-            ? null
-            : () {
-                _pushToComicInfo(widget.data[i]);
-              },
+        onTap: sealed ? null : () => _tapComic(widget.data[i]),
         onLongPress: sealed ? null : _longPressCallback(i),
-        child: _buildInfoCard(widget.data[i]),
+        child: _selectMark(widget.data[i], _buildInfoCard(widget.data[i])),
       ));
     }
     if (widget.appendList != null) {
@@ -243,7 +244,10 @@ class _ComicListState extends State<ComicList> {
     final view = ListView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 10, bottom: 10),
+      padding: EdgeInsets.only(
+        top: 10,
+        bottom: 10 + FloatingTabScope.of(context),
+      ),
       children: widgets,
     );
     return NotificationListener(
@@ -260,12 +264,10 @@ class _ComicListState extends State<ComicList> {
     for (var i = 0; i < widget.data.length; i++) {
       final sealed = _isSealed(widget.data[i]);
       widgets.add(GestureDetector(
-        onTap: sealed
-            ? null
-            : () {
-                _pushToComicInfo(widget.data[i]);
-              },
-        child: Card(
+        onTap: sealed ? null : () => _tapComic(widget.data[i]),
+        child: _selectMark(
+          widget.data[i],
+          Card(
           shape: coverShape,
           clipBehavior: Clip.antiAlias,
           child: LayoutBuilder(
@@ -303,6 +305,7 @@ class _ComicListState extends State<ComicList> {
             },
           ),
         ),
+        ),
       ));
     }
     if (widget.appendList != null) {
@@ -338,6 +341,7 @@ class _ComicListState extends State<ComicList> {
       crossAxisCount: pagerColumnNumber,
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
       children: widgets,
     );
     return NotificationListener(
@@ -365,13 +369,11 @@ class _ComicListState extends State<ComicList> {
     for (var i = 0; i < widget.data.length; i++) {
       final sealed = _isSealed(widget.data[i]);
       widgets.add(GestureDetector(
-        onTap: sealed
-            ? null
-            : () {
-                _pushToComicInfo(widget.data[i]);
-              },
+        onTap: sealed ? null : () => _tapComic(widget.data[i]),
         onLongPress: sealed ? null : _longPressCallback(i),
-        child: Column(
+        child: _selectMark(
+          widget.data[i],
+          Column(
           children: [
             SizedBox(
               width: width,
@@ -408,6 +410,7 @@ class _ComicListState extends State<ComicList> {
             ),
           ],
         ),
+        ),
       ));
     }
     if (widget.appendList != null) {
@@ -425,7 +428,12 @@ class _ComicListState extends State<ComicList> {
     final view = ListView(
       controller: widget.controller,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(10.0),
+      padding: EdgeInsets.fromLTRB(
+        10,
+        10,
+        10,
+        10 + FloatingTabScope.of(context),
+      ),
       children: [wrap],
     );
     return NotificationListener(
@@ -435,6 +443,32 @@ class _ComicListState extends State<ComicList> {
         return true;
       },
     );
+  }
+
+  Widget _selectMark(ComicBasic comic, Widget child) {
+    if (!widget.selecting) return child;
+    final on = widget.selectedIds.contains(comic.id);
+    return Stack(
+      children: [
+        child,
+        Positioned(
+          right: 6,
+          top: 6,
+          child: Icon(
+            on ? Icons.check_circle : Icons.radio_button_unchecked,
+            color: on ? Theme.of(context).colorScheme.primary : Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _tapComic(ComicBasic comic) {
+    if (widget.selecting) {
+      widget.onToggleSelect?.call(comic);
+      return;
+    }
+    _pushToComicInfo(comic);
   }
 
   void _pushToComicInfo(ComicBasic data) {

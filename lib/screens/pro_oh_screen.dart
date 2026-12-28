@@ -54,7 +54,10 @@ class _ProScreenState extends State<ProOhScreen> {
           ),
           Center(child: Text(_username)),
           Container(height: 20),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           ListTile(
             title: const Text("发电详情"),
             subtitle: Text(
@@ -63,7 +66,10 @@ class _ProScreenState extends State<ProOhScreen> {
                   : "未发电",
             ),
           ),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           ListTile(
             title: const Text("我曾经发过电"),
             onTap: () async {
@@ -78,9 +84,15 @@ class _ProScreenState extends State<ProOhScreen> {
               setState(() {});
             },
           ),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           const ProServerNameWidget(),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           const ReferralTiles(),
         ],
       ),

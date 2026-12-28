@@ -1411,4 +1411,18 @@ class WeekType {
     id = json['id'];
     title = json['title'];
   }
+
+  String get displayTitle {
+    if (title.trim().isNotEmpty) return title;
+    switch (id) {
+      case "manga":
+        return "日漫";
+      case "hanman":
+        return "韩漫";
+      case "another":
+        return "其他";
+      default:
+        return id;
+    }
+  }
 }

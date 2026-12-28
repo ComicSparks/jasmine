@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:jasmine/basic/commons.dart';
 import 'package:jasmine/configs/login.dart';
 import 'package:jasmine/screens/about_screen.dart';
 import 'package:jasmine/screens/comments_screen.dart';
@@ -8,15 +7,13 @@ import 'package:jasmine/screens/pro_oh_screen.dart';
 import 'package:jasmine/screens/pro_screen.dart';
 import 'package:jasmine/screens/components/recommend_links_panel.dart';
 import 'package:jasmine/screens/settings_screen.dart';
-import 'package:jasmine/screens/view_log_screen.dart';
-
 import '../basic/platform.dart';
 import '../configs/content_convert.dart';
 import '../configs/daily_sign.dart';
 import '../configs/is_pro.dart';
 import 'components/badge.dart';
-import 'downloads_screen.dart';
-import 'favorites_screen.dart';
+import 'components/floating_tab_bar.dart';
+import 'components/me_style.dart';
 
 class UserScreen extends StatefulWidget {
   const UserScreen({Key? key}) : super(key: key);
@@ -53,58 +50,85 @@ class _UserScreenState extends State<UserScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final accent = Theme.of(context).colorScheme.primary;
     return Scaffold(
-      appBar: AppBar(title: const Text("个人中心"), actions: [
-        if (!normalPlatform)
-          IconButton(
-            onPressed: () {
-              Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (BuildContext context) {
-                return const ProOhScreen();
-              }));
-            },
-            icon: Icon(
-              isPro ? Icons.offline_bolt : Icons.offline_bolt_outlined,
-            ),
-          ),
-        if (normalPlatform)
-          IconButton(
-            onPressed: () {
-              Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (BuildContext context) {
-                return const ProScreen();
-              }));
-            },
-            icon: Icon(
-              isPro ? Icons.offline_bolt : Icons.offline_bolt_outlined,
-            ),
-          ),
-        _buildSettingsIcon(),
-        if (normalPlatform) _buildAboutIcon(),
-      ]),
       body: SafeArea(
         child: ListView(
+          padding: EdgeInsets.only(
+            top: 8,
+            bottom: FloatingTabScope.of(context),
+          ),
           children: [
-            _buildCard(),
-            const Divider(),
-            _buildFavorites(),
-            const Divider(),
-            _buildViewLog(),
-            const Divider(),
-            _buildDownloads(),
-            const Divider(),
-            _buildComments(),
-            const Divider(),
-            const RecommendLinksPanel(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
+            const RecommendLinksPanel(),
+            const MeGroupLabel("账号"),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: _buildCard(),
             ),
-            // _buildFdT(),
-            // const Divider(),
-            // _buildSettingsT(),
-            // const Divider(),
-            // _buildAboutT(),
-            // const Divider(),
-            Container(height: 30),
+            const SizedBox(height: 12),
+            MeCardGroup(
+              children: [
+                MeRow(
+                  icon: Icons.forum_outlined,
+                  color: accent,
+                  label: "讨论区",
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (BuildContext context) {
+                        return const CommentsScreen();
+                      },
+                    ));
+                  },
+                ),
+              ],
+            ),
+            const MeGroupLabel("系统"),
+            MeCardGroup(
+              children: [
+                MeRow(
+                  icon: isPro ? Icons.offline_bolt : Icons.offline_bolt_outlined,
+                  color: Colors.orange.shade700,
+                  label: "发电",
+                  subtitle: isPro ? "发电中" : null,
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (BuildContext context) {
+                        return normalPlatform
+                            ? const ProScreen()
+                            : const ProOhScreen();
+                      },
+                    ));
+                  },
+                ),
+                MeRow(
+                  icon: Icons.settings_outlined,
+                  color: accent,
+                  label: "设置",
+                  onTap: () {
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (BuildContext context) {
+                        return const SettingsScreen();
+                      },
+                    ));
+                  },
+                ),
+                if (normalPlatform)
+                  MeRow(
+                    icon: Icons.info_outline,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    label: "关于",
+                    badge: const VersionBadged(child: SizedBox(width: 8, height: 8)),
+                    onTap: () {
+                      Navigator.of(context).push(MaterialPageRoute(
+                        builder: (BuildContext context) {
+                          return const AboutScreen();
+                        },
+                      ));
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 30),
           ],
         ),
       ),
@@ -112,298 +136,173 @@ class _UserScreenState extends State<UserScreen>
   }
 
   Widget _buildCard() {
-    late Widget child;
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: _buildCardBody(),
+      ),
+    );
+  }
+
+  Widget _buildCardBody() {
     switch (loginStatus) {
       case LoginStatus.notSet:
-        child = Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildLoginButton("登录 / 注册"),
-            const SizedBox(height: 8),
-          ],
+        return _profileRow(
+          title: "未登录",
+          subtitle: "登录后可收藏、评论",
+          action: _pill("登录 / 注册", primary: true, onTap: () => loginDialog(context)),
         );
-        break;
       case LoginStatus.logging:
-        child = _buildLoginLoading();
-        break;
+        return _profileRow(
+          title: "登录中",
+          subtitle: "正在同步账号",
+          action: const SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
       case LoginStatus.loginSuccess:
-        child = _buildSelfInfoCard();
-        break;
+        return _profileRow(
+          titleWidget: CcText(
+            selfInfo.username,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+          ),
+          subtitle: dailySignStatusLabel(),
+          onSubtitleTap: () => checkDailySignStatus(context, toast: true),
+          avatar: Avatar(selfInfo.photo, size: 52),
+        );
       case LoginStatus.loginField:
-        child = Column(
-          mainAxisSize: MainAxisSize.min,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildLoginButton("登录失败/点击重试"),
-            const SizedBox(height: 8),
+            _profileRow(
+              title: "登录失败",
+              subtitle: "点击重试",
+              action: _pill("重试", primary: true, onTap: () => loginDialog(context)),
+            ),
             const SizedBox(height: 10),
-            _buildLoginErrorButton(),
+            Align(
+              alignment: Alignment.centerRight,
+              child: _pill("查看错误", danger: true, onTap: _showLoginError),
+            ),
           ],
         );
-        break;
     }
-    return Container(
-      height: 200,
-      color: Theme.of(context).brightness == Brightness.light
-          ? Colors.grey.shade200
-          : Colors.grey.shade800,
-      child: Center(
-        child: child,
-      ),
-    );
   }
 
-  Widget _buildLoginButton(String title) {
-    return MaterialButton(
-      onPressed: () async {
-        await loginDialog(context);
-      },
-      child: Container(
-        padding: const EdgeInsets.only(left: 15, right: 15, top: 8, bottom: 8),
-        decoration: BoxDecoration(
-          color: Colors.orange.shade700,
-          border: Border.all(
-            color: Colors.black,
-            style: BorderStyle.solid,
-            width: .5,
-          ),
-          borderRadius: const BorderRadius.all(Radius.circular(4)),
-        ),
-        child: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 16,
-            color: Colors.white,
-            fontWeight: FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoginLoading() {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final size = constraints.maxWidth < constraints.maxHeight
-            ? constraints.maxWidth
-            : constraints.maxHeight;
-        return Icon(Icons.refresh,
-            size: size * .5, color: Colors.white.withOpacity(.5));
-      },
-    );
-  }
-
-  Widget _buildLoginErrorButton() {
-    return MaterialButton(
-      onPressed: () async {
-        await showDialog(
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-              title: const Text("登录失败"),
-              content: SelectableText(loginMessage),
-              actions: [
-                MaterialButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                  },
-                  child: const Text("确认"),
-                ),
-              ],
-            );
-          },
-        );
-      },
-      child: Container(
-        padding: const EdgeInsets.only(left: 15, right: 15, top: 8, bottom: 8),
-        decoration: BoxDecoration(
-          color: Colors.red.shade700,
-          border: Border.all(
-            color: Colors.black,
-            style: BorderStyle.solid,
-            width: .5,
-          ),
-          borderRadius: const BorderRadius.all(Radius.circular(4)),
-        ),
-        child: const Text(
-          "查看错误",
-          style: TextStyle(
-            fontSize: 16,
-            color: Colors.white,
-            fontWeight: FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSelfInfoCard() {
-    final brightness = Theme.of(context).brightness;
-    final statusColor =
-        brightness == Brightness.light ? Colors.black54 : Colors.white70;
-    final statusStyle =
-        (Theme.of(context).textTheme.bodySmall ?? const TextStyle())
-            .copyWith(fontSize: 12, color: statusColor);
-    return Column(
+  Widget _profileRow({
+    String? title,
+    Widget? titleWidget,
+    required String subtitle,
+    Widget? action,
+    Widget? avatar,
+    VoidCallback? onSubtitleTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
       children: [
-        Expanded(child: Container()),
-        Center(
-          child: Avatar(selfInfo.photo),
-        ),
-        Container(height: 10),
-        Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CcText(
-                selfInfo.username,
-                style: TextStyle(
-                  color: brightness == Brightness.light
-                      ? Colors.black87
-                      : Colors.white,
-                ),
+        avatar ??
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                shape: BoxShape.circle,
               ),
-              const SizedBox(width: 6),
+              child: Icon(Icons.person, size: 26, color: scheme.onSurfaceVariant),
+            ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleWidget ??
+                  Text(
+                    title ?? "",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
+                  ),
+              const SizedBox(height: 3),
               GestureDetector(
-                onTap: () async {
-                  await checkDailySignStatus(context, toast: true);
-                },
+                onTap: onSubtitleTap,
                 child: Text(
-                  dailySignStatusLabel(),
-                  style: statusStyle,
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
                 ),
               ),
             ],
           ),
         ),
-        Expanded(child: Container()),
+        if (action != null) action,
       ],
     );
   }
 
-  Widget _buildFavorites() {
-    return ListTile(
-      onTap: () async {
-        if (LoginStatus.loginSuccess == loginStatus) {
-          Navigator.of(context).push(MaterialPageRoute(
-            builder: (BuildContext context) {
-              return const FavoritesScreen();
-            },
-          ));
-        } else {
-          defaultToast(context, "登录之后才能使用收藏夹喔");
-        }
-      },
-      title: const Text("收藏夹"),
-    );
-  }
-
-  Widget _buildViewLog() {
-    return ListTile(
-      onTap: () async {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const ViewLogScreen();
-          },
-        ));
-      },
-      title: const Text("浏览记录"),
-    );
-  }
-
-  Widget _buildDownloads() {
-    return ListTile(
-      onTap: () async {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const DownloadsScreen();
-          },
-        ));
-      },
-      title: const Text("下载列表"),
-    );
-  }
-
-  Widget _buildComments() {
-    return ListTile(
-      onTap: () async {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const CommentsScreen();
-          },
-        ));
-      },
-      title: const Text("讨论区"),
-    );
-  }
-
-  Widget _buildSettingsIcon() {
-    return IconButton(
-      onPressed: () async {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const SettingsScreen();
-          },
-        ));
-      },
-      icon: const Icon(Icons.settings),
-    );
-  }
-
-  Widget _buildAboutIcon() {
-    return IconButton(
-      onPressed: () async {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const AboutScreen();
-          },
-        ));
-      },
-      icon: const VersionBadged(
-        child: Padding(
-          padding: EdgeInsets.all(1),
-          child: Icon(Icons.info_outlined),
+  Widget _pill(
+    String label, {
+    required VoidCallback onTap,
+    bool primary = false,
+    bool danger = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final bg = danger
+        ? Colors.red.withValues(alpha: 0.12)
+        : primary
+            ? Colors.orange.shade700
+            : scheme.surface;
+    final fg = danger
+        ? Colors.red.shade700
+        : primary
+            ? Colors.white
+            : scheme.onSurface;
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: onTap,
+          child: Container(
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fg),
+            ),
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildFdT() {
-    return ListTile(
-      title: const Text("发电"),
-      onTap: () {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const ProScreen();
-          },
-        ));
-      },
-    );
-  }
-
-  Widget _buildSettingsT() {
-    return ListTile(
-      title: const Text("设置"),
-      onTap: () {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const SettingsScreen();
-          },
-        ));
-      },
-    );
-  }
-
-  Widget _buildAboutT() {
-    return ListTile(
-      title: const VersionBadged(
-        child: Text("关于"),
-      ),
-      onTap: () {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (BuildContext context) {
-            return const AboutScreen();
-          },
-        ));
+  Future<void> _showLoginError() async {
+    await showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text("登录失败"),
+          content: SelectableText(loginMessage),
+          actions: [
+            MaterialButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+              child: const Text("确认"),
+            ),
+          ],
+        );
       },
     );
   }

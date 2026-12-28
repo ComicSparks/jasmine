@@ -11,11 +11,13 @@ import 'images.dart';
 
 class ComicInfoCard extends StatelessWidget {
   final bool link;
+  final bool flat;
   final ComicBasic comic;
 
   const ComicInfoCard(
     this.comic, {
     this.link = false,
+    this.flat = false,
     Key? key,
   }) : super(key: key);
 
@@ -26,26 +28,32 @@ class ComicInfoCard extends StatelessWidget {
       fontSize: 13,
       color: Colors.pink.shade300,
     );
+    final scheme = Theme.of(context).colorScheme;
+    final cover = JM3x4Cover(
+      comicId: comic.id,
+      width: flat ? 108 * 3 / 4 : 100 * 3 / 4,
+      height: flat ? 108 : 100,
+    );
     return Container(
-      padding: const EdgeInsets.only(top: 5, bottom: 5, left: 10, right: 10),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).dividerColor,
-          ),
-        ),
-      ),
-      child: Row(
-        children: [
-          Card(
-            shape: coverShape,
-            clipBehavior: Clip.antiAlias,
-            child: JM3x4Cover(
-              comicId: comic.id,
-              width: 100 * 3 / 4,
-              height: 100,
+      margin: flat
+          ? const EdgeInsets.fromLTRB(16, 8, 16, 8)
+          : const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      padding: flat ? EdgeInsets.zero : const EdgeInsets.all(8),
+      decoration: flat
+          ? null
+          : BoxDecoration(
+              color: scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
             ),
-          ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          flat
+              ? cover
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: cover,
+                ),
           Container(width: 10),
           Expanded(
             child: Column(

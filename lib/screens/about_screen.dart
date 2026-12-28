@@ -26,16 +26,31 @@ class _AboutState extends State<AboutScreen> {
       ),
       body: ListView(
         children: [
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           _buildLogo(),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           _buildCurrentVersion(),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           _buildNewestVersion(),
           if (latestVersion != null) _buildGotoGithub(),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
           _buildVersionText(),
-          const Divider(),
+          Divider(
+            thickness: 0.6,
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+          ),
         ],
       ),
     );

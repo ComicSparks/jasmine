@@ -12,15 +12,23 @@ import 'components/right_click_pop.dart';
 import 'components/types.dart';
 
 class ViewLogScreen extends StatefulWidget {
-  const ViewLogScreen({Key? key}) : super(key: key);
+  final bool embedded;
+
+  const ViewLogScreen({this.embedded = false, Key? key}) : super(key: key);
 
   @override
-  State<StatefulWidget> createState() => _ViewLogScreenState();
+  State<StatefulWidget> createState() => ViewLogScreenState();
 }
 
-class _ViewLogScreenState extends State<ViewLogScreen> {
+class ViewLogScreenState extends State<ViewLogScreen> {
   // random key
   var key = "HISTORY::" + Random().nextInt(100000).toString();
+
+  Future<void> reload() async {
+    setState(() {
+      key = "HISTORY::" + Random().nextInt(100000).toString();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,32 +36,35 @@ class _ViewLogScreenState extends State<ViewLogScreen> {
   }
 
   Widget buildScreen(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("浏览记录"),
-        actions: [
-          IconButton(
-            onPressed: () async {
-              String? choose = await chooseListDialog(
-                context,
-                values: ["是", "否"],
-                title: "清除所有历史记录?",
-              );
-              if ("是" == choose) {
-                await methods.clearViewLog();
-                Navigator.of(context).pushReplacement(MaterialPageRoute(
-                  builder: (BuildContext context) {
-                    return const ViewLogScreen();
-                  },
-                ));
-              }
-            },
-            icon: const Icon(Icons.auto_delete),
-          ),
-          const BrowserBottomSheetAction(),
-        ],
+    final actions = [
+      IconButton(
+        onPressed: () async {
+          String? choose = await chooseListDialog(
+            context,
+            values: ["是", "否"],
+            title: "清除所有历史记录?",
+          );
+          if ("是" == choose) {
+            await methods.clearViewLog();
+            if (!mounted) return;
+            if (widget.embedded) {
+              setState(() {
+                key = "HISTORY::" + Random().nextInt(100000).toString();
+              });
+            } else {
+              Navigator.of(context).pushReplacement(MaterialPageRoute(
+                builder: (BuildContext context) {
+                  return const ViewLogScreen();
+                },
+              ));
+            }
+          }
+        },
+        icon: const Icon(Icons.auto_delete),
       ),
-      body: ComicPager(
+      const BrowserBottomSheetAction(),
+    ];
+    final pager = ComicPager(
         key: Key(key),
         onPage: (int page) async {
           final response = await methods.pageViewLog(page);
@@ -74,7 +85,29 @@ class _ViewLogScreenState extends State<ViewLogScreen> {
             },
           ),
         ],
+      );
+    if (widget.embedded) {
+      return Column(
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const Spacer(),
+                ...actions,
+              ],
+            ),
+          ),
+          Expanded(child: pager),
+        ],
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("浏览记录"),
+        actions: actions,
       ),
+      body: pager,
     );
   }
 }

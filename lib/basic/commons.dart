@@ -11,7 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../configs/android_version.dart';
 
 const coverShape = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(4.5)),
+  borderRadius: BorderRadius.all(Radius.circular(6)),
 );
 
 /// 显示一个toast

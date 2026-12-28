@@ -137,11 +137,27 @@ Widget renameFavoriteFolderItemTile(BuildContext context) {
   );
 }
 
+bool loginRejected(Object error) {
+  final text = "$error";
+  return text.contains("請先登入會員") ||
+      text.contains("请先登录") ||
+      text.contains("请登录");
+}
+
+void markLoginFailed([String message = "请登录"]) {
+  _loginMessage = message;
+  _loginState = LoginStatus.loginField;
+}
+
 Future fav(BuildContext buildContext) async {
   try {
     favData = (await methods.favorite()).folderList;
   } catch (e, st) {
     debugPrient("$e\n$st");
+    if (loginRejected(e)) {
+      markLoginFailed("请登录");
+      return;
+    }
     defaultToast(buildContext, "$e");
   }
 }

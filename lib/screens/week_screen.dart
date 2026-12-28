@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:jasmine/basic/commons.dart';
 import 'package:jasmine/screens/components/comic_pager.dart';
+import 'package:jasmine/screens/components/pager_capsule.dart';
 import 'package:jasmine/screens/components/content_builder.dart';
 
-import '../basic/entities.dart';
 import '../basic/methods.dart';
 
 class WeekScreen extends StatefulWidget {
@@ -39,39 +39,34 @@ class _WeekScreenState extends State<WeekScreen> {
             setState(() {});
           },
           successBuilder: (context, data) {
-            return WeekContent(data: data.requireData);
+            return _StandaloneWeekBody(data: data.requireData);
           }),
     );
   }
 }
 
-class WeekContent extends StatefulWidget {
+class _StandaloneWeekBody extends StatefulWidget {
   final WeekData data;
-  const WeekContent({super.key, required this.data});
+
+  const _StandaloneWeekBody({required this.data});
 
   @override
-  State<WeekContent> createState() => _WeekContentState();
+  State<_StandaloneWeekBody> createState() => _StandaloneWeekBodyState();
 }
 
-class _WeekContentState extends State<WeekContent>
-    with TickerProviderStateMixin {
-  late TabController _tabController;
+class _StandaloneWeekBodyState extends State<_StandaloneWeekBody> {
   late String _categoryId;
   late String _typeId;
 
   @override
   void initState() {
     super.initState();
-    _tabController =
-        TabController(length: widget.data.types.length, vsync: this);
-    _categoryId = widget.data.categories.first.id;
-    _typeId = widget.data.types.reversed.first.id;
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+    _categoryId = widget.data.categories.isEmpty
+        ? ""
+        : widget.data.categories.first.id;
+    _typeId = widget.data.types.isEmpty
+        ? ""
+        : widget.data.types.reversed.first.id;
   }
 
   @override
@@ -80,61 +75,118 @@ class _WeekContentState extends State<WeekContent>
       children: [
         Row(
           children: [
-            Expanded(
-              child: Container(),
+            const Spacer(),
+            DropdownButton<String>(
+              underline: Container(),
+              value: _categoryId,
+              items: widget.data.categories
+                  .map((e) => DropdownMenuItem(
+                        value: e.id,
+                        child: Text(e.time),
+                      ))
+                  .toList(),
+              onChanged: (value) {
+                setState(() {
+                  _categoryId = value ?? _categoryId;
+                });
+              },
             ),
-            Container(
-              margin: const EdgeInsets.all(10),
-              child: DropdownButton<String>(
-                underline: Container(),
-                value: _categoryId,
-                items: widget.data.categories
-                    .map((e) => DropdownMenuItem(
-                          value: e.id,
-                          child: Text(e.time),
-                        ))
-                    .toList(),
-                onChanged: (value) {
+            const SizedBox(width: 12),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final t in widget.data.types.reversed)
+              ChoiceChip(
+                label: Text(t.displayTitle),
+                selected: t.id == _typeId,
+                onSelected: (_) {
                   setState(() {
-                    _categoryId = value ?? _categoryId;
+                    _typeId = t.id;
                   });
                 },
               ),
-            ),
-            Container(
-              width: 30,
-              color: Colors.red,
-            ),
           ],
         ),
-        TabBar(
-          controller: _tabController,
-          tabs: widget.data.types.reversed.map((e) => Text(e.title)).toList(),
-          onTap: (index) {
-            setState(() {
-              _typeId = widget.data.types.reversed.toList()[index].id;
-            });
-          },
-        ),
-        Container(
-          height: 15,
-        ),
         Expanded(
-          child: ComicPager(
-            key: Key("WeekFilter_${_categoryId}_${_typeId}"),
-            onPage: (int page) async {
-              final response =
-                  await methods.weekFilter(_categoryId, _typeId, page);
-              return InnerComicPage(
-                total: response.total,
-                list: response.list,
-              );
-            },
-            appendList: [
-              _buildNextCard(),
-            ],
-          ),
+          child: _categoryId.isEmpty || _typeId.isEmpty
+              ? const Center(child: Text("每周必看暂无内容"))
+              : WeekContent(
+                  data: widget.data,
+                  categoryId: _categoryId,
+                  typeId: _typeId,
+                  onPeriodChanged: (id) {
+                    setState(() {
+                      _categoryId = id;
+                    });
+                  },
+                ),
         ),
+      ],
+    );
+  }
+}
+
+class WeekContent extends StatefulWidget {
+  final WeekData data;
+  final String categoryId;
+  final String typeId;
+  final ValueChanged<String>? onPeriodChanged;
+
+  const WeekContent({
+    super.key,
+    required this.data,
+    required this.categoryId,
+    required this.typeId,
+    this.onPeriodChanged,
+  });
+
+  @override
+  State<WeekContent> createState() => _WeekContentState();
+}
+
+class _WeekContentState extends State<WeekContent> {
+  late String _categoryId;
+  late String _typeId;
+
+  @override
+  void initState() {
+    super.initState();
+    _categoryId = widget.categoryId;
+    _typeId = widget.typeId;
+  }
+
+  @override
+  void didUpdateWidget(covariant WeekContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.categoryId != widget.categoryId) {
+      _categoryId = widget.categoryId;
+    }
+    if (oldWidget.typeId != widget.typeId) {
+      _typeId = widget.typeId;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_categoryId.isEmpty || _typeId.isEmpty) {
+      return const Center(child: Text("每周必看暂无内容"));
+    }
+    return ComicPager(
+      key: Key("WeekFilter_${_categoryId}_$_typeId"),
+      onPage: (int page) async {
+        if (_categoryId.isEmpty || _typeId.isEmpty) {
+          throw StateError("每周必看缺少分类或期数");
+        }
+        final response = await methods.weekFilter(_categoryId, _typeId, page);
+        return InnerComicPage(
+          total: response.total,
+          list: response.list,
+        );
+      },
+      appendList: [
+        _buildNextCard(),
       ],
     );
   }
@@ -148,26 +200,18 @@ class _WeekContentState extends State<WeekContent>
             setState(() {
               _categoryId = category.id;
             });
+            widget.onPeriodChanged?.call(category.id);
             break;
           }
           if (category.id == _categoryId) {
-            _categoryId = category.id;
             found = true;
           }
         }
-        defaultToast(context, "没有更多了");
+        if (!found) {
+          defaultToast(context, "没有更多了");
+        }
       },
-      child: Card(
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.only(top: 10, bottom: 10),
-              child: const Icon(Icons.next_plan_rounded),
-            ),
-            const Text('下一页'),
-          ],
-        ),
-      ),
+      child: const NextPageCapsule(text: '下一页'),
     );
   }
 }

@@ -6,18 +6,21 @@ import 'package:jasmine/screens/components/content_loading.dart';
 import 'package:jasmine/screens/download_import_screen.dart';
 
 import 'components/comic_download_card.dart';
+import 'components/floating_tab_bar.dart';
 import 'components/right_click_pop.dart';
 import 'download_album_screen.dart';
 import 'downloads_exports_screen.dart';
 
 class DownloadsScreen extends StatefulWidget {
-  const DownloadsScreen({Key? key}) : super(key: key);
+  final bool embedded;
+
+  const DownloadsScreen({this.embedded = false, Key? key}) : super(key: key);
 
   @override
-  State<StatefulWidget> createState() => _DownloadsScreenState();
+  State<StatefulWidget> createState() => DownloadsScreenState();
 }
 
-class _DownloadsScreenState extends State<DownloadsScreen> {
+class DownloadsScreenState extends State<DownloadsScreen> {
   static const _sortProperty = "download_list_sort";
   static const _sortDownload = "download";
   static const _sortView = "view";
@@ -25,6 +28,8 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
   bool _loading = true;
   String _sort = _sortView;
   List<DownloadAlbum> _downloads = [];
+
+  Future<void> reload() => _load();
 
   _load() async {
     setState(() {
@@ -107,28 +112,48 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     return rightClickPop(child: buildScreen(context), context: context);
   }
 
+  List<Widget> _actions() {
+    return [
+      IconButton(
+        onPressed: _chooseSort,
+        icon: const Icon(Icons.sort),
+      ),
+      threadCountButton(),
+      exportButton(),
+      importButton(),
+      IconButton(
+        onPressed: () async {
+          await methods.renewAllDownloads();
+          if (!_loading) {
+            _load();
+          }
+        },
+        icon: const Icon(Icons.autorenew),
+      ),
+    ];
+  }
+
   Widget buildScreen(BuildContext context) {
+    if (widget.embedded) {
+      return Column(
+        children: [
+          SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const Spacer(),
+                ..._actions(),
+              ],
+            ),
+          ),
+          Expanded(child: _body()),
+        ],
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text("下载"),
-        actions: [
-          IconButton(
-            onPressed: _chooseSort,
-            icon: const Icon(Icons.sort),
-          ),
-          threadCountButton(),
-          exportButton(),
-          importButton(),
-          IconButton(
-            onPressed: () async {
-              await methods.renewAllDownloads();
-              if (!_loading) {
-                _load();
-              }
-            },
-            icon: const Icon(Icons.autorenew),
-          ),
-        ],
+        actions: _actions(),
       ),
       body: _body(),
     );
@@ -144,6 +169,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
 
   Widget _listView(){
      return ListView(
+      padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
       children: _downloads.map((e) => GestureDetector(
         key: Key("DOWNLOAD:${e.id}"),
         onTap: () {

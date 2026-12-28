@@ -105,8 +105,11 @@ class _ComicFloatingSearchBarScreenState
       }
     }));
     widgets.add(Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: _histories.map((e) {
         return InkWell(
+          borderRadius: BorderRadius.circular(999),
           onTap: () {
             _onSubmitted(e.searchQuery);
           },
@@ -122,38 +125,7 @@ class _ComicFloatingSearchBarScreenState
               _setState(null);
             }
           },
-          child: Container(
-            padding: const EdgeInsets.only(
-              left: 10,
-              right: 10,
-              top: 3,
-              bottom: 3,
-            ),
-            margin: const EdgeInsets.only(
-              left: 5,
-              right: 5,
-              top: 3,
-              bottom: 3,
-            ),
-            decoration: BoxDecoration(
-              color: Colors.pink.shade100,
-              border: Border.all(
-                style: BorderStyle.solid,
-                color: Colors.pink.shade400,
-              ),
-              borderRadius: const BorderRadius.all(Radius.circular(30)),
-            ),
-            child: Text(
-              e.searchQuery,
-              style: TextStyle(
-                color: Colors.pink.shade500,
-                height: 1.4,
-              ),
-              strutStyle: const StrutStyle(
-                height: 1.4,
-              ),
-            ),
-          ),
+          child: _searchChip(e.searchQuery),
         );
       }).toList(),
     ));
@@ -166,48 +138,38 @@ class _ComicFloatingSearchBarScreenState
     for (final block in _blockStore) {
       widgets.add(_buildSubTitle(block.title));
       widgets.add(Wrap(
+        spacing: 8,
+        runSpacing: 8,
         children: block.content.map((e) {
           return InkWell(
+            borderRadius: BorderRadius.circular(999),
             onTap: () {
               _onSubmitted(e);
             },
-            child: Container(
-              padding: const EdgeInsets.only(
-                left: 10,
-                right: 10,
-                top: 3,
-                bottom: 3,
-              ),
-              margin: const EdgeInsets.only(
-                left: 5,
-                right: 5,
-                top: 3,
-                bottom: 3,
-              ),
-              decoration: BoxDecoration(
-                color: Colors.pink.shade100,
-                border: Border.all(
-                  style: BorderStyle.solid,
-                  color: Colors.pink.shade400,
-                ),
-                borderRadius: const BorderRadius.all(Radius.circular(30)),
-              ),
-              child: Text(
-                e,
-                style: TextStyle(
-                  color: Colors.pink.shade500,
-                  height: 1.4,
-                ),
-                strutStyle: const StrutStyle(
-                  height: 1.4,
-                ),
-              ),
-            ),
+            child: _searchChip(e),
           );
         }).toList(),
       ));
     }
     return widgets;
+  }
+
+  Widget _searchChip(String text) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12.5,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
   }
 
   Widget _buildTitle(String title, {void Function()? clear}) {

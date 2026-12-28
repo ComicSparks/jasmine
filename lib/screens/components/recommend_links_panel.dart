@@ -4,6 +4,7 @@ import '../../basic/commons.dart';
 import '../../configs/disable_recommend_content.dart';
 import '../../configs/is_pro.dart';
 import '../../configs/recommend_links.dart';
+import 'me_style.dart';
 
 class RecommendLinksPanel extends StatefulWidget {
   final EdgeInsetsGeometry padding;
@@ -46,27 +47,23 @@ class _RecommendLinksPanelState extends State<RecommendLinksPanel> {
       return const SizedBox.shrink();
     }
 
-    final captionStyle =
-        Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey);
-    final linkStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-          decoration: TextDecoration.underline,
-          decorationColor: Colors.grey.shade600,
-          color: Colors.grey.shade600,
-        );
-
-    return Container(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 6),
-          ...links.entries.map((entry) {
-              return ListTile(
+    final accent = Theme.of(context).colorScheme.primary;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MeGroupLabel("推荐"),
+        MeCardGroup(
+          children: [
+            for (final entry in links.entries)
+              MeRow(
+                icon: Icons.send_outlined,
+                color: accent,
+                label: entry.key,
                 onTap: () => openUrl(entry.value),
-                title: Text(entry.key),
-              );
-            }),
-        ],
-      ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

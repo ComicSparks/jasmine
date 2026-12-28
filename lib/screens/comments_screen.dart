@@ -5,6 +5,7 @@ import 'package:jasmine/screens/components/comic_list.dart';
 
 import 'components/comic_comments_list.dart';
 import 'components/right_click_pop.dart';
+import 'components/text_tabs.dart';
 
 class CommentsScreen extends StatefulWidget {
   const CommentsScreen({Key? key}) : super(key: key);
@@ -13,22 +14,8 @@ class CommentsScreen extends StatefulWidget {
   State<StatefulWidget> createState() => _CommentsScreenState();
 }
 
-class _CommentsScreenState extends State<CommentsScreen>
-    with SingleTickerProviderStateMixin {
+class _CommentsScreenState extends State<CommentsScreen> {
   var _idx = 0;
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    _tabController = TabController(length: 2, vsync: this);
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,17 +34,14 @@ class _CommentsScreenState extends State<CommentsScreen>
   Widget _body() {
     return Column(
       children: [
-        TabBar(
-          controller: _tabController,
-          onTap: (v) {
+        TextTabs(
+          labels: const ["全部评论", "我的评论"],
+          index: _idx,
+          onChanged: (v) {
             setState(() {
               _idx = v;
             });
           },
-          tabs: const [
-            Tab(text: "全部评论"),
-            Tab(text: "我的评论"),
-          ],
         ),
         Expanded(
           child: SingleChildScrollView(
