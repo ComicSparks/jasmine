@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:another_xlider/another_xlider.dart';
 import 'package:event/event.dart';
@@ -890,6 +889,18 @@ abstract class _ComicReaderState extends State<_ComicReader> {
     return 45;
   }
 
+  /// WebToon 列表间距：竖向保留原有首尾留白，横向铺满整个容器。
+  EdgeInsets _webToonPadding(bool vertical) => vertical
+      ? EdgeInsets.only(top: _appBarHeight(), bottom: 130)
+      : EdgeInsets.zero;
+
+  /// 横向 WebToon 的图片高度，只扣除用户设置的两侧留白。
+  double _webToonHorizontalHeight(BoxConstraints constraints) =>
+      readerSideFrame(
+        verticalReader: false,
+        viewport: Size(constraints.maxWidth, constraints.maxHeight),
+      ).fit(constraints.maxHeight);
+
   bool _fullscreenController() {
     switch (currentReaderControllerType) {
       case ReaderControllerType.touchOnce:
@@ -1436,14 +1447,7 @@ class _ComicReaderWebToonState extends _ComicReaderState {
                     _trueSizes[index]!.width,
               );
             } else {
-              var maxHeight = constraints.maxHeight -
-                  super._appBarHeight() -
-                  super._bottomBarHeight() -
-                  MediaQuery.of(context).padding.bottom;
-              maxHeight = readerSideFrame(
-                verticalReader: false,
-                viewport: Size(constraints.maxWidth, constraints.maxHeight),
-              ).fit(maxHeight);
+              final maxHeight = _webToonHorizontalHeight(constraints);
               renderSize = Size(
                 maxHeight *
                     _trueSizes[index]!.width /
@@ -1461,13 +1465,9 @@ class _ComicReaderWebToonState extends _ComicReaderState {
             } else {
               // ReaderDirection.LEFT_TO_RIGHT
               // ReaderDirection.RIGHT_TO_LEFT
-              renderSize =
-                  Size(
+              renderSize = Size(
                 constraints.maxWidth / 2,
-                readerSideFrame(
-                  verticalReader: false,
-                  viewport: Size(constraints.maxWidth, constraints.maxHeight),
-                ).fit(constraints.maxHeight),
+                _webToonHorizontalHeight(constraints),
               );
             }
           }
@@ -1500,16 +1500,8 @@ class _ComicReaderWebToonState extends _ComicReaderState {
               ? Axis.vertical
               : Axis.horizontal,
           reverse: widget.readerDirection == ReaderDirection.rightToLeft,
-          padding: EdgeInsets.only(
-            // 不管全屏与否, 滚动方向如何, 顶部永远保持间距
-            top: super._appBarHeight(),
-            bottom: widget.readerDirection == ReaderDirection.topToBottom
-                ? 130 // 纵向滚动 底部永远都是130的空白
-                : (super._bottomBarHeight() +
-                    MediaQuery.of(context).padding.bottom)
-            // 非全屏时, 顶部去掉顶部BAR的高度, 底部去掉底部BAR的高度, 形成看似填充的效果
-            ,
-          ),
+          padding: _webToonPadding(
+              widget.readerDirection == ReaderDirection.topToBottom),
           itemScrollController: _itemScrollController,
           itemPositionsListener: _itemPositionsListener,
           itemCount: widget.chapter.images.length + 1,
@@ -1888,15 +1880,7 @@ class _ListViewReaderState extends _ComicReaderState {
                     _trueSizes[index]!.width,
               );
             } else {
-              var maxHeight = constraints.maxHeight -
-                  super._appBarHeight() -
-                  (super._fullScreen
-                      ? super._appBarHeight()
-                      : super._bottomBarHeight());
-              maxHeight = readerSideFrame(
-                verticalReader: false,
-                viewport: Size(constraints.maxWidth, constraints.maxHeight),
-              ).fit(maxHeight);
+              final maxHeight = _webToonHorizontalHeight(constraints);
               renderSize = Size(
                 maxHeight *
                     _trueSizes[index]!.width /
@@ -1914,13 +1898,9 @@ class _ListViewReaderState extends _ComicReaderState {
             } else {
               // ReaderDirection.LEFT_TO_RIGHT
               // ReaderDirection.RIGHT_TO_LEFT
-              renderSize =
-                  Size(
+              renderSize = Size(
                 constraints.maxWidth / 2,
-                readerSideFrame(
-                  verticalReader: false,
-                  viewport: Size(constraints.maxWidth, constraints.maxHeight),
-                ).fit(constraints.maxHeight),
+                _webToonHorizontalHeight(constraints),
               );
             }
           }
@@ -1964,14 +1944,8 @@ class _ListViewReaderState extends _ComicReaderState {
               ? Axis.vertical
               : Axis.horizontal,
           reverse: widget.readerDirection == ReaderDirection.rightToLeft,
-          padding: EdgeInsets.only(
-            top: widget.readerDirection == ReaderDirection.topToBottom
-                ? super._appBarHeight()
-                : max(super._appBarHeight(), super._bottomBarHeight()),
-            bottom: widget.readerDirection == ReaderDirection.topToBottom
-                ? 130
-                : max(super._appBarHeight(), super._bottomBarHeight()),
-          ),
+          padding: _webToonPadding(
+              widget.readerDirection == ReaderDirection.topToBottom),
           itemScrollController: _itemScrollController,
           itemPositionsListener: _itemPositionsListener,
           itemCount: widget.chapter.images.length + 1,
