@@ -210,10 +210,8 @@ jobs:
       - name: build (windows)
         if: steps.check_asset.outputs.skip_build != 'true' && matrix.config.target == 'windows'
         run: |
-          cargo build --manifest-path rust/Cargo.toml --release --target x86_64-pc-windows-msvc
           flutter config --enable-windows-desktop
-          $env:CARGOKIT_VERBOSE = "1"
-          flutter build windows -v
+          flutter build windows
           cd build/windows/x64/runner/Release
           Compress-Archive * ../../../../../build/windows.zip
           cd ../../../../..
