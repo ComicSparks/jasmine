@@ -1,7 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' show Color;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../basic/methods.dart';
 import '../screens/components/images.dart';
+import '../screens/components/translate_overlay.dart';
 
 // ---- 与应用相关的接口 ----
 
@@ -11,30 +17,96 @@ Future<String> _load(String key) => methods.loadProperty(key);
 
 Future<void> _save(String key, String value) => methods.saveProperty(key, value);
 
+/// 放弃一次阅读还在排队的加工和翻译。
+void endReading(String id) => methods.endReading(id);
+
 /// 处理方式或参数变了，已经取过的图要重新取。
-void imageProcessChanged() => resetPageImages();
+int imageProcessEpoch = 0;
+
+void imageProcessChanged() {
+  imageProcessEpoch++;
+  resetPageImages();
+  // 上色后的图和原图去字结果不同，其他方式都不受图片处理影响。
+  if (imageTranslateErase == 'lama') translateChanged();
+}
 
 const _zh = {
-  'title': 'ONNX 模型',
+  'title': '图片处理',
   'unsupported': '您的系统是 {platform}，不能导入 ONNX',
-  'model': 'ONNX 模型',
+  'model': '图片处理',
   'none': '未选择，点击下载或导入',
+  'process_none': '不加工',
+  'translate_none': '不翻译',
   'params': '模型参数',
-  'params_hint': '按模型保存',
   'device': '运行设备',
-  'gpu_hint': '不可用或出错时会直接显示错误',
-  'condition': '处理条件',
-  'threshold': '临界值',
-  'below': '小于 {n}%',
+  'gpu_none': '当前系统没有可用的 GPU',
+  'device_testing': '正在测试运行设备…',
+  'device_untested': '还没有测试，选择后会先测试',
+  'device_passed': '测试通过。GPU {gpu} 毫秒，CPU {cpu} 毫秒',
+  'device_failed': '测试没有通过：{error}',
   'kind_upscale': '放大',
   'kind_color': '黑白上色',
+  'kind_detect': '文字和气泡检测',
+  'kind_ocr': '文字识别',
+  'kind_script': '文字脚本识别',
+  'kind_inpaint': '去字',
+  'kind_translate': '翻译模型',
+  'kind_font': '字库',
+  'section_upscale': '超分',
+  'section_process': '图片加工',
+  'section_translate': '翻译',
+  'section_settings': '设置',
   'installed': '已安装',
   'installed_empty': '还没有模型',
   'builtin': '内置模型',
   'import': '导入模型',
+  'import_translate': '导入翻译模型',
   'importing': '正在检查模型…',
+  'device_waiting': '等待测试运行设备…',
+  'slow': '（极慢，不推荐）',
   'import_hint': '选择 .onnx 文件。manga-light-colorizer 需要同时选择生成器和 SAM 编码器',
+  'import_translate_hint': '同时选择编码器、解码器两个 .onnx 和 tokenizer.json',
   'imported': '已导入',
+  'translate': '翻译',
+  'translate_on': '开',
+  'translate_off': '关',
+  'translate_hint': '只处理阅读页。可以和超分或图片加工同时使用',
+  'source': '原文',
+  'source_auto': '自动',
+  'source_ja': '日文',
+  'source_zh': '中文',
+  'source_ko': '韩文',
+  'source_en': '英文',
+  'target': '译文',
+  'target_zh_cn': '简体中文',
+  'target_zh_tw': '繁体中文',
+  'target_ja': '日文',
+  'target_ko': '韩文',
+  'target_en': '英文',
+  'mode': '翻译方式',
+  'mode_local': '本地模型（极慢，不推荐）',
+  'mode_online': 'AI 接口',
+  'mode_deepl': 'DeepL',
+  'mode_google': 'Google',
+  'deepl_key': 'DeepL 密钥',
+  'google_key': 'Google 密钥',
+  'erase': '去字',
+  'erase_none': '不去字',
+  'erase_white': '涂白色',
+  'erase_black': '半透明黑色',
+  'erase_white_soft': '半透明白色',
+  'erase_lama': 'LaMa（极慢，不推荐）',
+  'erase_custom': '自定义颜色',
+  'font_color': '字体颜色',
+  'font_black': '黑色',
+  'font_white': '白色',
+  'font_custom': '自定义颜色',
+  'translating': '翻译中',
+  'online_url': '接口地址',
+  'online_key': '密钥',
+  'online_model': '模型名',
+  'online_hint': '按 OpenAI 兼容的对话接口发送整页文字',
+  'translate_model': '当前翻译模型',
   'rename': '重命名',
   'delete': '删除',
   'delete_ask': '删除“{name}”？',
@@ -65,6 +137,21 @@ const _zh = {
   'skip_color': '跳过彩色图',
   'sam': '使用 SAM 特征',
   'sam_hint': '上色更准，速度更慢',
+  'required_mark': ' *',
+  'settings_note_title': '说明',
+  'translate_need_title': '请先下载组件',
+  'note_mark_title': '星号',
+  'note_mark': '名称后面的 * 是当前设置下必须下载的项目。翻译模型本身不标星号。',
+  'note_download_title': '下载',
+  'note_download': '翻译需要文字和气泡检测、文字识别。原文为自动时还要文字脚本识别和 hayai-ocr。原文为日文时，Manga-OCR 和 hayai-ocr 下载其中一个即可。原文为中文、韩文或英文时必须下载 hayai-ocr。选了 LaMa 才需要下载 LaMa。选了本地模型才需要下载或导入翻译模型。字库可以不下载，没有时用系统字体。组件没下载全时不能选择翻译，点击选择会提示还缺哪些。',
+  'note_mode_title': '翻译方式',
+  'note_mode': '本地模型极慢，不推荐。DeepL 和 Google 要填写密钥。AI 接口要填写地址、密钥和模型名。',
+  'note_erase_title': '去字',
+  'note_erase': '译文叠加显示在图片上面，不修改图片，长按保存的图片没有译文。默认涂白色，再显示译文。也可以不去字，或涂半透明黑色、半透明白色、自定义颜色。LaMa 极慢，不推荐。字体颜色可以选黑色、白色或自定义颜色。',
+  'note_device_title': '设备',
+  'note_device': '每个模型单独选择 CPU 或 GPU。下载或导入后会在这台设备上排队测试，一次测一个。能运行、结果和 CPU 一致、没有明显更慢时使用 GPU，否则使用 CPU。已经装好的模型不会自动补测，切换时会重新测试，没有通过就不切换。',
+  'note_rename_title': '重命名',
+  'note_rename': '重命名只改列表里显示的名字。程序按固定编号识别模型，改名不会换掉正在使用的模型，也不会影响下载和翻译。',
 };
 
 /// 界面文字，`{名字}` 由 `args` 替换。
@@ -100,8 +187,14 @@ class OnnxModel {
   final bool fixed;
   final bool hasSam;
   final String license;
-  final String mode;
   final Map<String, dynamic> params;
+  final bool gpu;
+  final bool testing;
+  final bool waiting;
+  final Map<String, dynamic>? gpuTest;
+
+  /// 第一个文件的完整路径。
+  final String path;
 
   OnnxModel(Map<String, dynamic> map)
       : id = map['id'],
@@ -112,10 +205,20 @@ class OnnxModel {
         fixed = map['fixed'],
         hasSam = map['hasSam'],
         license = map['license'],
-        mode = map['mode'],
-        params = Map<String, dynamic>.from(map['params']);
+        params = Map<String, dynamic>.from(map['params']),
+        gpu = map['gpu'] == true && _gpu.isNotEmpty,
+        testing = map['testing'] == true,
+        waiting = map['waiting'] == true,
+        path = map['path'],
+        gpuTest = map['gpuTest'] == null ? null : Map<String, dynamic>.from(map['gpuTest']);
 
   bool get isUpscale => kind == 'upscale';
+
+  bool get isProcess => kind == 'upscale' || kind == 'manga-colorization-v2' || kind == 'manga-light-colorizer';
+
+  bool get isTranslate => kind == 'nllb-translate';
+
+  bool get hasDevice => kind != 'font';
 }
 
 class OnnxCatalogItem {
@@ -177,12 +280,23 @@ String get onnxGpu => _gpu;
 String? get onnxNotice =>
     _supported || _platform.isEmpty ? null : onnxText('unsupported', {'platform': _platform});
 
-/// 当前选择的模型。设备默认 CPU，条件默认跟随模型类型。
+/// 当前选择的模型。
 String onnxModelId = '';
 OnnxModel? onnxModel;
-String onnxDevice = 'cpu';
-String onnxMode = 'always';
-int onnxThreshold = 50;
+
+bool imageTranslate = false;
+String imageTranslateModelName = '';
+String imageTranslateSource = 'auto';
+String imageTranslateTarget = 'zh-CN';
+String imageTranslateMode = 'local';
+String imageTranslateModel = '';
+String imageTranslateUrl = '';
+String imageTranslateKey = '';
+String imageTranslateApiModel = '';
+String imageTranslateDeepLKey = '';
+String imageTranslateGoogleKey = '';
+String imageTranslateErase = 'white';
+String imageTranslateColor = 'black';
 
 Future<dynamic> onnxCall(String cmd, [Map<String, dynamic> args = const {}]) async =>
     jsonDecode(await _command(jsonEncode({'cmd': cmd, ...args})));
@@ -190,6 +304,11 @@ Future<dynamic> onnxCall(String cmd, [Map<String, dynamic> args = const {}]) asy
 Future<OnnxState> loadOnnxState() async {
   final state = OnnxState(Map<String, dynamic>.from(await onnxCall('state')));
   onnxModel = state.find(onnxModelId);
+  imageTranslateModelName = state.find(imageTranslateModel)?.name ?? '';
+  _fontFiles = {
+    for (final model in state.models)
+      if (model.kind == 'font') model.id: model.path,
+  };
   return state;
 }
 
@@ -204,10 +323,8 @@ Future<void> initOnnx() async {
     if (text.isNotEmpty) {
       final saved = jsonDecode(text);
       onnxModelId = saved['model'] ?? '';
-      onnxDevice = saved['device'] == 'gpu' && _gpu.isNotEmpty ? 'gpu' : 'cpu';
-      onnxMode = saved['mode'] ?? 'always';
-      onnxThreshold = ((saved['threshold'] as num?)?.toInt() ?? 50).clamp(1, 100);
     }
+    await loadTranslateSettings();
     await loadOnnxState();
   } catch (err) {
     // 初始化失败不影响应用启动，进入模型页时会显示具体错误。
@@ -221,25 +338,198 @@ Future<void> saveOnnxChoice() async {
     'imageProcessOnnx',
     jsonEncode({
       'model': onnxModelId,
-      'device': onnxDevice,
-      'mode': onnxMode,
-      'threshold': onnxThreshold,
     }),
   );
   imageProcessChanged();
 }
 
-/// 选中模型。换成另一种类型时，条件回到这种类型的默认值。传 null 取消选择。
+/// 选中模型。传 null 取消选择。
 Future<void> selectOnnxModel(OnnxModel? model) async {
-  if (model != null && onnxModel?.kind != model.kind) onnxMode = model.mode;
   onnxModelId = model?.id ?? '';
   onnxModel = model;
   await saveOnnxChoice();
 }
 
+/// 最近一次 GPU 测试的说明。
+String onnxGpuDetail(OnnxModel model) {
+  final test = model.gpuTest;
+  if (test == null) return onnxText('device_untested');
+  return test['ok'] == true
+      ? onnxText('device_passed', {'gpu': '${test['gpu_ms']}', 'cpu': '${test['cpu_ms']}'})
+      : onnxText('device_failed', {'error': '${test['error']}'});
+}
+
 String onnxSize(int bytes) => '${(bytes / 1000000).toStringAsFixed(bytes < 10000000 ? 1 : 0)} MB';
 
-String onnxKind(String kind) => onnxText(kind == 'upscale' ? 'kind_upscale' : 'kind_color');
+String onnxKind(String kind) {
+  if (kind == 'upscale') return onnxText('kind_upscale');
+  if (kind == 'comic-text-and-bubble-detector') return onnxText('kind_detect');
+  if (kind == 'hayai-ocr' || kind == 'manga-ocr') return onnxText('kind_ocr');
+  if (kind == 'image-script-identification') return onnxText('kind_script');
+  if (kind == 'lama-inpaint') return onnxText('kind_inpaint');
+  if (kind == 'nllb-translate') return onnxText('kind_translate');
+  if (kind == 'font') return onnxText('kind_font');
+  return onnxText('kind_color');
+}
+
+bool onnxIsProcessKind(String kind) =>
+    kind == 'upscale' || kind == 'manga-colorization-v2' || kind == 'manga-light-colorizer';
+
+/// 变化时重新请求译文。
+final ValueNotifier<int> translateEpoch = ValueNotifier(0);
+
+/// 变化时只重新绘制。
+final ValueNotifier<int> translateStyle = ValueNotifier(0);
+
+void translateChanged() {
+  clearTranslatedPages();
+  translateEpoch.value++;
+}
+
+/// 阅读页是否要翻译。和超分、图片加工互不影响。
+bool get imageTranslateActive => _supported && imageTranslate;
+
+Color? translateHexColor(String text) =>
+    text.startsWith('#') ? Color(int.parse('FF${text.substring(1)}', radix: 16)) : null;
+
+Color get translateTextColor =>
+    translateHexColor(imageTranslateColor) ?? Color(imageTranslateColor == 'white' ? 0xFFFFFFFF : 0xFF000000);
+
+/// 已下载的字库文件和已经加载的字库。
+Map<String, String> _fontFiles = const {};
+final Set<String> _loadedFonts = {};
+
+/// 当前译文的字库下载过就加载，没有时用系统字体。
+Future<void> loadTranslateFont() async {
+  final id = onnxFontId(imageTranslateTarget);
+  final path = _fontFiles[id];
+  if (path == null || _loadedFonts.contains(id)) return;
+  try {
+    final bytes = await File(path).readAsBytes();
+    await (FontLoader('onnx-$id')..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    _loadedFonts.add(id);
+  } catch (err) {
+    // 字库坏了不影响显示译文。
+    debugPrint('translate font: $err');
+  }
+}
+
+String? translateFont(String target) {
+  final id = onnxFontId(target);
+  return _loadedFonts.contains(id) && _fontFiles.containsKey(id) ? 'onnx-$id' : null;
+}
+
+Future<void> loadTranslateSettings() async {
+  final source = await _load('imageTranslateSource');
+  imageTranslateSource = {'ja', 'zh', 'ko', 'en'}.contains(source) ? source : 'auto';
+  final target = await _load('imageTranslateTarget');
+  imageTranslateTarget = {'zh-TW', 'ja', 'ko', 'en'}.contains(target) ? target : 'zh-CN';
+  final mode = await _load('imageTranslateMode');
+  imageTranslateMode = {'online', 'deepl', 'google'}.contains(mode) ? mode : 'local';
+  imageTranslateModel = await _load('imageTranslateModel');
+  imageTranslateUrl = await _load('imageTranslateUrl');
+  imageTranslateKey = await _load('imageTranslateKey');
+  imageTranslateApiModel = await _load('imageTranslateApiModel');
+  imageTranslateDeepLKey = await _load('imageTranslateDeepLKey');
+  imageTranslateGoogleKey = await _load('imageTranslateGoogleKey');
+  final erase = await _load('imageTranslateErase');
+  imageTranslateErase = {'none', 'black', 'whiteSoft', 'lama'}.contains(erase) || RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(erase) ? erase : 'white';
+  final color = await _load('imageTranslateColor');
+  imageTranslateColor = color == 'white' || RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(color) ? color : 'black';
+  imageTranslate = imageTranslateMode != 'local' || imageTranslateModel.isNotEmpty;
+}
+
+String translateModeLabel(String mode) => onnxText(switch (mode) {
+      'online' => 'mode_online',
+      'deepl' => 'mode_deepl',
+      'google' => 'mode_google',
+      _ => 'mode_local',
+    });
+
+String translateEraseLabel(String erase) {
+  if (erase.startsWith('#')) return erase;
+  return onnxText(switch (erase) {
+    'none' => 'erase_none',
+    'black' => 'erase_black',
+    'whiteSoft' => 'erase_white_soft',
+    'lama' => 'erase_lama',
+    _ => 'erase_white',
+  });
+}
+
+String translateColorLabel(String color) {
+  if (color == 'white') return onnxText('font_white');
+  if (color.startsWith('#')) return color;
+  return onnxText('font_black');
+}
+
+String onnxSlowName(String id, String kind, String name) {
+  final marked = onnxMarkedName(id, name);
+  if (kind == 'nllb-translate' || kind == 'lama-inpaint') return '$marked${onnxText('slow')}';
+  return marked;
+}
+
+Future<void> saveTranslateSetting(String key, String value) async {
+  final lama = imageTranslateErase == 'lama';
+  await _save(key, value);
+  await loadTranslateSettings();
+  if (_supported) await loadOnnxState();
+  final style = key == 'imageTranslateColor' ||
+      (key == 'imageTranslateErase' && !lama && imageTranslateErase != 'lama');
+  if (style) {
+    // 涂色和字体颜色只影响绘制，译文不用重新取。
+    translateStyle.value++;
+  } else {
+    translateChanged();
+  }
+}
+
+String translateSourceLabel(String value) => onnxText(value == 'auto' ? 'source_auto' : 'source_$value');
+
+String translateTargetLabel(String value) => onnxText(switch (value) {
+      'zh-TW' => 'target_zh_tw',
+      'ja' => 'target_ja',
+      'ko' => 'target_ko',
+      'en' => 'target_en',
+      _ => 'target_zh_cn',
+    });
+
+String onnxFontId(String target) {
+  switch (target) {
+    case 'zh-TW':
+      return 'noto-sans-cjk-tc';
+    case 'ja':
+      return 'noto-sans-cjk-jp';
+    case 'ko':
+      return 'noto-sans-cjk-kr';
+    case 'en':
+      return 'noto-sans';
+    default:
+      return 'noto-sans-cjk-sc';
+  }
+}
+
+/// 当前设置下，翻译流程必须下载的项目。翻译模型本身不标星号。
+bool onnxTranslateRequired(String id) {
+  if (id == 'comic-text-and-bubble-detector') return true;
+  if (id == 'lama-manga') return imageTranslateErase == 'lama';
+  if (imageTranslateSource == 'auto' && id == 'image-script-identification') return true;
+  if (id == 'hayai-ocr-v2.5-nova') return true;
+  if (id == 'manga-ocr') return imageTranslateSource == 'ja';
+  return false;
+}
+
+String onnxMarkedName(String id, String name) => onnxTranslateRequired(id) ? '$name${onnxText('required_mark')}' : name;
+
+String onnxChoiceCaption() {
+  final process = onnxModel?.name ?? onnxText('process_none');
+  final translate = !imageTranslate
+      ? onnxText('translate_none')
+      : imageTranslateMode != 'local'
+          ? translateModeLabel(imageTranslateMode)
+          : (imageTranslateModelName.isEmpty ? imageTranslateModel : imageTranslateModelName);
+  return '$process\n${onnxText('translate')}：$translate';
+}
 
 String onnxLicense(String license) {
   if (license.isEmpty) return '';

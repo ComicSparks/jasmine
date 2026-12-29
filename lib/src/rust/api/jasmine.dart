@@ -196,13 +196,31 @@ Future<String> jm3X4Cover({required PlatformInt64 comicId}) =>
 Future<String> jmSquareCover({required PlatformInt64 comicId}) =>
     RustLib.instance.api.crateApiJasmineJmSquareCover(comicId: comicId);
 
+/// 取图，需要时接着超分或加工，返回要显示的文件。
 Future<String> jmPageImage({
   required PlatformInt64 id,
   required String imageName,
+  required String reading,
 }) => RustLib.instance.api.crateApiJasmineJmPageImage(
   id: id,
   imageName: imageName,
+  reading: reading,
 );
+
+/// 翻译一页，返回叠加层用的 JSON。
+Future<String> translateJmPageImage({
+  required PlatformInt64 id,
+  required String imageName,
+  required String reading,
+}) => RustLib.instance.api.crateApiJasmineTranslateJmPageImage(
+  id: id,
+  imageName: imageName,
+  reading: reading,
+);
+
+/// 关闭阅读器或切换章节时调用，放弃这个编号还在排队的加工和翻译。
+void endReading({required String reading}) =>
+    RustLib.instance.api.crateApiJasmineEndReading(reading: reading);
 
 Future<void> deleteJmPageImageCache({
   required PlatformInt64 id,
