@@ -107,6 +107,19 @@ jobs:
           path: /opt/hostedtoolcache/flutter
           key: ${{ runner.os }}-flutter
 
+      - name: Cache CocoaPods
+        if: steps.check_asset.outputs.skip_build != 'true' && (matrix.config.target == 'ios' || matrix.config.target == 'macos')
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            macos/Pods
+            ~/.cocoapods
+            ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile.lock', 'macos/Podfile.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pods-
+
       - name: Setup flutter
         if: steps.check_asset.outputs.skip_build != 'true'
         uses: subosito/flutter-action@v2
@@ -197,8 +210,10 @@ jobs:
       - name: build (windows)
         if: steps.check_asset.outputs.skip_build != 'true' && matrix.config.target == 'windows'
         run: |
+          cargo build --manifest-path rust/Cargo.toml --release --target x86_64-pc-windows-msvc
           flutter config --enable-windows-desktop
-          flutter build windows
+          $env:CARGOKIT_VERBOSE = "1"
+          flutter build windows -v
           cd build/windows/x64/runner/Release
           Compress-Archive * ../../../../../build/windows.zip
           cd ../../../../..
