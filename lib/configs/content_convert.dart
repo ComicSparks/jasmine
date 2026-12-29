@@ -1,11 +1,8 @@
 /// 内容繁简体转换 (仅影响显示)
 
-import 'dart:ffi';
-import 'dart:io';
-
 import 'package:event/event.dart';
-import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
+import 'package:jasmine/src/rust/api/convert.dart';
 import '../basic/commons.dart';
 import '../basic/methods.dart';
 
@@ -18,8 +15,6 @@ enum ContentConvertMode {
 const _propertyName = "contentConvertMode";
 ContentConvertMode _mode = ContentConvertMode.off;
 final Map<String, String> _cache = {};
-_ZhFfi? _zhFfi;
-bool _zhFfiTried = false;
 
 final contentConvertEvent = Event<EventArgs>();
 
@@ -36,32 +31,6 @@ Future<void> _applyMode(ContentConvertMode mode) async {
   _cache.clear();
 }
 
-_ZhFfi? _openZhFfi() {
-  if (_zhFfiTried) {
-    return _zhFfi;
-  }
-  _zhFfiTried = true;
-  try {
-    final os = Platform.operatingSystem;
-    final DynamicLibrary lib;
-    if (os == 'android' || os == 'ohos') {
-      lib = DynamicLibrary.open('librust.so');
-    } else if (os == 'ios' || os == 'macos') {
-      lib = DynamicLibrary.process();
-    } else {
-      lib = DynamicLibrary.executable();
-    }
-    _zhFfi = _ZhFfi(
-      lib.lookupFunction<_ConvertNative, _ConvertDart>('convert_zh_ffi'),
-      lib.lookupFunction<_FreeNative, _FreeDart>('free_str_ffi'),
-    );
-  } catch (e) {
-    debugPrint('content convert unavailable: $e');
-    _zhFfi = null;
-  }
-  return _zhFfi;
-}
-
 /// 仅用于展示, 不要用于复制/编辑/保存/上传
 String ccConvert(String raw) {
   if (_mode == ContentConvertMode.off || raw.isEmpty) {
@@ -71,12 +40,8 @@ String ccConvert(String raw) {
   if (cached != null) {
     return cached;
   }
-  final ffi = _openZhFfi();
-  if (ffi == null) {
-    return raw;
-  }
   try {
-    final converted = ffi.convert(_mode.name, raw);
+    final converted = convertZh(mode: _mode.name, text: raw);
     if (_cache.length > 4000) {
       _cache.clear();
     }
@@ -85,37 +50,6 @@ String ccConvert(String raw) {
   } catch (e) {
     debugPrint('content convert failed: $e');
     return raw;
-  }
-}
-
-typedef _ConvertNative = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
-typedef _ConvertDart = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>);
-typedef _FreeNative = Void Function(Pointer<Utf8>);
-typedef _FreeDart = void Function(Pointer<Utf8>);
-
-class _ZhFfi {
-  final _ConvertDart _convert;
-  final _FreeDart _free;
-
-  _ZhFfi(this._convert, this._free);
-
-  String convert(String mode, String text) {
-    final modePtr = mode.toNativeUtf8();
-    final textPtr = text.toNativeUtf8();
-    try {
-      final out = _convert(modePtr, textPtr);
-      if (out == nullptr) {
-        return text;
-      }
-      try {
-        return out.toDartString();
-      } finally {
-        _free(out);
-      }
-    } finally {
-      calloc.free(modePtr);
-      calloc.free(textPtr);
-    }
   }
 }
 

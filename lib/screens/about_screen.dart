@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:jasmine/basic/commons.dart';
+import 'package:jasmine/configs/onnx_models.dart';
 import 'package:jasmine/configs/versions.dart';
 import 'package:jasmine/screens/components/badge.dart';
 import 'components/right_click_pop.dart';
@@ -36,6 +37,11 @@ class _AboutState extends State<AboutScreen> {
             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
           ),
           _buildCurrentVersion(),
+          if (onnxNotice != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Text(onnxNotice!),
+            ),
           Divider(
             thickness: 0.6,
             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),

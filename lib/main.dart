@@ -4,12 +4,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:jasmine/screens/components/mouse_and_touch_scroll_behavior.dart';
 import 'package:jasmine/screens/init_screen.dart';
+import 'package:jasmine/src/rust/api/jasmine.dart';
+import 'package:jasmine/src/rust/frb_generated.dart';
 import 'basic/desktop.dart';
+import 'basic/methods.dart';
 import 'basic/navigator.dart';
 import 'configs/esc_to_pop.dart';
 import 'configs/theme.dart';
 
-void main() async {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await RustLib.init();
+  if (Platform.isIOS) {
+    final documents = await methods.iosGetDocumentDir();
+    final support = await methods.iosGetApplicationSupportDir();
+    await migration(source: documents, target: support);
+    await initApplication(applicationDir: support);
+  } else if (Platform.isAndroid) {
+    final dir = await methods.androidDataLocal();
+    await initApplication(applicationDir: dir);
+  } else {
+    await initApplication(applicationDir: '');
+  }
   runApp(const Jenny());
 }
 

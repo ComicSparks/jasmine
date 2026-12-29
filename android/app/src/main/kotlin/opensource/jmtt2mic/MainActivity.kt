@@ -19,7 +19,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 import java.io.File
-import opensource.jenny.Jni
 import java.util.concurrent.LinkedBlockingQueue
 import android.hardware.biometrics.BiometricPrompt
 import java.util.concurrent.TimeUnit
@@ -32,8 +31,6 @@ class MainActivity : FlutterActivity() {
         Executors.newCachedThreadPool { runnable -> Thread(runnable).also { it.isDaemon = true } }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        // 初始化
-        Jni.init(context.filesDir.absolutePath)
         // channel
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "methods").setMethodCallHandler(
             this::methods
@@ -48,7 +45,7 @@ class MainActivity : FlutterActivity() {
     private fun methods(call: MethodCall, result: MethodChannel.Result) {
         result.withCoroutine {
             when (call.method) {
-                "invoke" -> Jni.invoke(call.arguments<String>())
+                "dataLocal" -> context.filesDir.absolutePath
                 "saveImageFileToGallery" -> saveImageFileToGallery(call.arguments<String>()!!)
                 "androidGetModes" -> {
                     modes()

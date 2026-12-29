@@ -52,3 +52,18 @@ Future choosePagerCoverRate(BuildContext context) async {
     pagerCoverRateEvent.broadcast();
   }
 }
+
+Widget pagerCoverRateSetting() {
+  return StatefulBuilder(
+    builder: (BuildContext context, void Function(void Function()) setState) {
+      return ListTile(
+        onTap: () async {
+          await choosePagerCoverRate(context);
+          setState(() {});
+        },
+        title: const Text("封面比例"),
+        subtitle: Text(pagerCoverRateName(currentPagerCoverRate)),
+      );
+    },
+  );
+}

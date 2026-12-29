@@ -44,3 +44,18 @@ PagerControllerMode _parse(String string) {
 Future initPagerControllerMode() async {
   _value = _parse(await methods.loadProperty(_propertyKey));
 }
+
+Widget pagerControllerModeSetting() {
+  return StatefulBuilder(
+    builder: (BuildContext context, void Function(void Function()) setState) {
+      return ListTile(
+        onTap: () async {
+          await choosePagerControllerMode(context);
+          setState(() {});
+        },
+        title: const Text("分页模式"),
+        subtitle: Text(currentPagerControllerModeName),
+      );
+    },
+  );
+}

@@ -1,6 +1,10 @@
+import 'package:event/event.dart';
 import 'package:flutter/material.dart';
 import 'package:jasmine/basic/commons.dart';
+import 'package:jasmine/basic/log.dart';
 import 'package:jasmine/basic/methods.dart';
+
+final autoCleanEvent = Event();
 
 const _propertyName = "auto_clean";
 late String autoClean;
@@ -34,5 +38,37 @@ Future chooseAutoClean(BuildContext context) async {
   if (choose != null) {
     await methods.saveProperty(_propertyName, choose);
     autoClean = choose;
+    autoCleanEvent.broadcast();
   }
+}
+
+Widget autoCleanSetting() {
+  return StatefulBuilder(
+    builder: (BuildContext context, void Function(void Function()) setState) {
+      return ListTile(
+        onTap: () async {
+          await chooseAutoClean(context);
+          setState(() {});
+        },
+        title: const Text("自动清理"),
+        subtitle: Text(autoCleanName()),
+      );
+    },
+  );
+}
+
+Widget cleanCacheSetting(BuildContext context) {
+  return ListTile(
+    onTap: () async {
+      defaultToast(context, "清理中");
+      try {
+        await methods.cleanAllCache();
+        defaultToast(context, "清理成功");
+      } catch (e) {
+        debugPrient("$e");
+        defaultToast(context, "清理失败");
+      }
+    },
+    title: const Text("清理缓存"),
+  );
 }

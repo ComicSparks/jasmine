@@ -1,0 +1,24 @@
+[package]
+name = "jmcomic"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+aes = "0.7.5"
+anyhow = "1.0.58"
+base64 = "0.13.0"
+block-modes = "0.8.1"
+hex = "0.4.3"
+lazy_static = "1.4.0"
+md5 = "0.7.0"
+rand = "0.8.5"
+reqwest = { version = "0.12", features = ["socks", "stream", "rustls-tls", "rustls-tls-native-roots", "gzip"], default-features = false }
+serde = { version = "1.0.152", features = ["derive"] }
+serde_derive = "1.0.152"
+serde_json = "1.0.93"
+serde_path_to_error = "0.1.5"
+tokio = { version = "1.26.0", features = ["macros"] }
+proc-macro2 = "1.0.79"
+chrono = "0.4.38"

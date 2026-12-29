@@ -48,3 +48,18 @@ PagerViewMode _parse(String string) {
 Future initPagerViewMode() async {
   _value = _parse(await methods.loadProperty(_propertyKey));
 }
+
+Widget pagerViewModeSetting() {
+  return StatefulBuilder(
+    builder: (BuildContext context, void Function(void Function()) setState) {
+      return ListTile(
+        onTap: () async {
+          await choosePagerViewMode(context);
+          setState(() {});
+        },
+        title: const Text("展现形式"),
+        subtitle: Text(currentPagerViewModeName),
+      );
+    },
+  );
+}

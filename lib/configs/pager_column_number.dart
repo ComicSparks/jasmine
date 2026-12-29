@@ -29,3 +29,18 @@ Future choosePagerColumnCount(BuildContext context) async {
     pageColumnEvent.broadcast();
   }
 }
+
+Widget pagerColumnCountSetting() {
+  return StatefulBuilder(
+    builder: (BuildContext context, void Function(void Function()) setState) {
+      return ListTile(
+        onTap: () async {
+          await choosePagerColumnCount(context);
+          setState(() {});
+        },
+        title: const Text("每行列数"),
+        subtitle: Text("$pagerColumnNumber 列"),
+      );
+    },
+  );
+}

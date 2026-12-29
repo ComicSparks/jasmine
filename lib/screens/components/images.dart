@@ -246,6 +246,13 @@ class JMPageImage extends StatefulWidget {
   State<StatefulWidget> createState() => _JMPageImageState();
 }
 
+/// 图片处理设置变了，丢掉已经取到的路径和解码结果。
+void resetPageImages() {
+  _pageImageFetches.clear();
+  _pageImagePaths.clear();
+  PaintingBinding.instance.imageCache.clear();
+}
+
 final Map<String, Future<String>> _pageImageFetches = {};
 final Map<String, String> _pageImagePaths = {};
 
@@ -293,17 +300,23 @@ class _JMPageImageState extends State<JMPageImage>
   }
 
   Future<String> _init() {
-    return _pageImageFetches.putIfAbsent(_cacheKey, () async {
+    final key = _cacheKey;
+    final fetch = _pageImageFetches.putIfAbsent(key, () async {
       final path = await methods.jmPageImage(widget.id, widget.imageName);
-      _pageImagePaths[_cacheKey] = path;
+      _pageImagePaths[key] = path;
       return path;
-    }).then((path) async {
+    });
+    return fetch.then((path) async {
       _path = path;
       if (widget.onTrueSize != null) {
         final size = await methods.imageSize(path);
         widget.onTrueSize!(Size(size.w.toDouble(), size.h.toDouble()));
       }
       return path;
+    }, onError: (Object error, StackTrace stack) {
+      // 失败的不留着，重试时重新取。
+      if (identical(_pageImageFetches[key], fetch)) _pageImageFetches.remove(key);
+      return Future<String>.error(error, stack);
     });
   }
 
@@ -375,6 +388,8 @@ Widget pathFutureImage(
             height,
             longPressMenuItems: longPressMenuItems,
             onReload: onReload,
+            error: snapshot.error,
+            onRetry: onReload,
           );
         }
         // 检查是否完成
@@ -435,21 +450,69 @@ Widget buildMock(double? width, double? height) {
   return GestureDetector(onLongPress: () {}, child: widget);
 }
 
+/// 去掉异常类型前缀，只留给用户看的内容。
+String errorText(Object error) {
+  var text = '$error'.trim();
+  final wrapped = RegExp(r'^\w*(?:Exception|Error)\((.*)\)$', dotAll: true).firstMatch(text);
+  if (wrapped != null) text = wrapped.group(1)!;
+  text = text.replaceFirst(RegExp(r'^(?:\w*(?:Exception|Error)|Bad state): '), '');
+  final trace = text.indexOf('\n\nStack backtrace');
+  return (trace < 0 ? text : text.substring(0, trace)).trim();
+}
+
+/// 出错的位置显示具体原因和重试按钮。位置太小（封面）时只显示图标。
 Widget buildError(BuildContext context, double? width, double? height,
-    {List<LongPressMenuItem>? longPressMenuItems, VoidCallback? onReload}) {
-  double? size;
-  if (width != null && height != null) {
-    size = width < height ? width : height;
-  }
-  var error = SizedBox(
+    {List<LongPressMenuItem>? longPressMenuItems,
+    VoidCallback? onReload,
+    Object? error,
+    VoidCallback? onRetry}) {
+  final view = SizedBox(
     width: width,
     height: height,
-    child: Center(
-      child: Icon(
-        Icons.error_outline,
-        size: size,
-        color: Colors.grey,
-      ),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final shortest = constraints.biggest.shortestSide;
+        final roomy = shortest.isInfinite || shortest >= 160;
+        final Widget child;
+        if (error == null || !roomy) {
+          child = Icon(
+            Icons.error_outline,
+            size: shortest.isInfinite ? null : shortest.clamp(0.0, 48.0),
+            color: Colors.grey,
+          );
+        } else {
+          child = Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, size: 36, color: Colors.grey),
+                const SizedBox(height: 10),
+                Text(
+                  errorText(error),
+                  textAlign: TextAlign.center,
+                  maxLines: 6,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                ),
+                if (onRetry != null) ...[
+                  const SizedBox(height: 4),
+                  // 只有图标可点，其余位置仍归阅读器的点击翻页和菜单。
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onRetry,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.refresh, size: 28, color: Colors.grey),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        }
+        return Center(child: child);
+      },
     ),
   );
   if (onReload != null ||
@@ -482,10 +545,10 @@ Widget buildError(BuildContext context, double? width, double? height,
           }
         }
       },
-      child: error,
+      child: view,
     );
   }
-  return error;
+  return view;
 }
 
 Widget buildLoading(BuildContext context, double? width, double? height,
@@ -536,7 +599,7 @@ Widget buildFile(
     errorBuilder: (a, b, c) {
       debugPrient("$b");
       debugPrient("$c");
-      return buildError(context, width, height);
+      return buildError(context, width, height, error: b);
     },
     fit: fit,
   );

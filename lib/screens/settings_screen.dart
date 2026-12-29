@@ -25,7 +25,12 @@ import '../basic/web_dav_sync.dart';
 import '../configs/Authentication.dart';
 import '../configs/android_display_mode.dart';
 import '../configs/always_enter_browser.dart';
+import '../configs/auto_clean.dart';
 import '../configs/categories_sort.dart';
+import '../configs/pager_column_number.dart';
+import '../configs/pager_controller_mode.dart';
+import '../configs/pager_cover_rate.dart';
+import '../configs/pager_view_mode.dart';
 import '../configs/comic_seal.dart';
 import '../configs/comment_seal.dart';
 import '../configs/content_convert.dart';
@@ -238,6 +243,11 @@ class _SettingsState extends State<SettingsScreen> {
                 categoriesSortSetting(context),
                 themeSetting(context),
                 const Divider(),
+                pagerViewModeSetting(),
+                pagerControllerModeSetting(),
+                pagerCoverRateSetting(),
+                pagerColumnCountSetting(),
+                const Divider(),
                 displayJmcodeSetting(),
                 contentConvertSetting(),
                 searchTitleWordsSetting(),
@@ -354,6 +364,9 @@ class _SettingsState extends State<SettingsScreen> {
               title: Text('系统和应用程序'),
               children: [
                 alwaysEnterBrowserSetting(),
+                const Divider(),
+                cleanCacheSetting(context),
+                autoCleanSetting(),
                 const Divider(),
                 _resetBrowserTile(context),
                 const Divider(),

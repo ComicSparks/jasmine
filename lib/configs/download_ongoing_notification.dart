@@ -17,7 +17,7 @@ bool _visible = false;
 
 bool get _supportDownloadNotification {
   final os = Platform.operatingSystem;
-  return os == 'android' || os == 'ohos';
+  return os == 'android';
 }
 
 Future<void> initDownloadOngoingNotification() async {
@@ -35,11 +35,6 @@ Future<void> initDownloadOngoingNotification() async {
   if (Platform.isAndroid && androidVersion >= 33) {
     try {
       await Permission.notification.request();
-    } catch (_) {}
-  }
-  if (Platform.operatingSystem == 'ohos') {
-    try {
-      await methods.cancelDownloadNotification();
     } catch (_) {}
   }
   _timer?.cancel();

@@ -5,8 +5,8 @@ on:
 
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  RUST_TOOLCHAIN: nightly-2024-12-02
-  NDK_VERSION: 25.2.9519653
+  RUST_TOOLCHAIN: stable
+  NDK_VERSION: 27.2.12479018
 
 jobs:
 
@@ -52,10 +52,6 @@ jobs:
             host: ubuntu-latest
             flutter_version: '3.38.4'
             flutter_channel: 'stable'
-          # - target: ohos-arm64
-          #   host: macos-latest
-          #   flutter_version: '3.22.0-ohos'
-          #   flutter_channel: 'stable'
 
     runs-on: ${{ matrix.config.host }}
     container: ${{ matrix.config.container }}
@@ -78,7 +74,10 @@ jobs:
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-          key: ${{ runner.os }}-cargo-
+            rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
       - name: Install rust toolchain
         uses: actions-rs/toolchain@v1
@@ -90,14 +89,6 @@ jobs:
         run: |
           echo "::set-output name=skip_build::false"
 
-      - name: checkout core
-        if: steps.check_asset.outputs.skip_build != 'true'
-        uses: actions/checkout@v3
-        with:
-          token: ${{ secrets.GH_TOKEN }}
-          repository: 'ComicSparks/jasmine-core'
-          path: 'native'
- 
       - name: Cache Flutter dependencies (Linux/Android)
         if: steps.check_asset.outputs.skip_build != 'true' && matrix.config.host == 'ubuntu-latest'
         uses: actions/cache@v3
@@ -112,33 +103,6 @@ jobs:
           channel: ${{ env.flutter_channel }}
           flutter-version: ${{ env.flutter_version }}
           architecture: x64
-
-      - if: matrix.config.target == 'ohos-arm64'
-        name: Setup OpenHarmony SDK
-        shell: bash
-        run: |
-          rm -rf "/usr/local/share/boost"
-          rm -rf "$AGENT_TOOLSDIRECTORY"
-          rm -rf /usr/share/dotnet
-          rm -rf /opt/ghc
-          cd $(dirname $(dirname $(realpath $(which flutter))))
-          git config --global --add safe.directory ${{ env.FLUTTER_ROOT }}
-          git remote set-url origin https://gitcode.com/openharmony-sig/flutter_flutter.git
-          git fetch
-          git checkout 3.22.0-ohos
-          git remote prune origin
-      
-      # git gc --prune=now --aggressive
-
-      - name: Install cargo tools (non-android)
-        if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'macos' || matrix.config.target == 'windows' || matrix.config.target == 'linux' || matrix.config.target == 'ios' )
-        run: |
-          cargo install --force cbindgen
-
-      - name: Install cargo tools (Android)
-        if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'android-arm32' || matrix.config.target == 'android-arm64' || matrix.config.target == 'android-x86_64' )
-        run: |
-          cargo install --force cargo-ndk
 
       - name: Setup java (Android)
         if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'android-arm32' || matrix.config.target == 'android-arm64' || matrix.config.target == 'android-x86_64' )
@@ -172,13 +136,9 @@ jobs:
         run: |
           /usr/libexec/PlistBuddy -c 'Add :application-identifier string opensource.jasmine' ios/Runner/Info.plist
 
-      - name: Install rust target and build (ios)
+      - name: Build (ios)
         if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'ios')
         run: |
-          rustup target install aarch64-apple-ios
-          cargo build --manifest-path native/jmbackend/platforms/ios/Cargo.toml --features= --lib --release --target=aarch64-apple-ios
-          cp native/jmbackend/platforms/ios/target/aarch64-apple-ios/release/librust.a ios/
-          cbindgen native/jmbackend/src/lib.rs -l c > ios/rust.h
           flutter build ios --no-simulator --no-codesign --release
           cd build
           rm -rf Payload
@@ -188,69 +148,22 @@ jobs:
           zip -r -9 nosign.ipa Payload
           cd ..
 
-#          tar zxvf pdfium-ios-device-arm64.tgz --strip-components=1 -C ios/Runner lib/libpdfium.dylib
-#          flutter build ios --no-simulator --no-codesign --release
-#
-      # if ios-sim
-      # cargo build --manifest-path native/jmbackend/platforms/ios-sim/Cargo.toml --features= --lib --release --target=aarch64-apple-ios-sim
-      # cargo build --manifest-path native/jmbackend/platforms/ios-sim/Cargo.toml --features= --lib --release --target=x86_64-apple-ios
-      # lipo -create -output ios/librust.a native/jmbackend/platforms/ios-sim/target/x86_64-apple-ios/release/librust.a native/jmbackend/platforms/ios-sim/target/aarch64-apple-ios-sim/release/librust.a
-      # cbindgen native/jmbackend/src/lib.rs -l c > ios/rust.h
-
-      # - if: matrix.config.target == 'ohos-arm64'
-      #   name: Setup OpenHarmony SDK
-      #   uses: openharmony-rs/setup-ohos-sdk@v0.2.1
-      #   id: setup-ohos
-      #   with:
-      #     version: "5.0.1"
-      
-      - if: matrix.config.target == 'ohos-arm64'
-        name: Install rust target and build (ohos)
-        run: |
-          export PATH=/opt/harmonyos-tools/command-line-tools/ohpm/bin:$PATH
-          export PATH=/opt/harmonyos-tools/command-line-tools/bin:$PATH
-          export OHOS_NDK_HOME=/opt/harmonyos-tools/command-line-tools/sdk/default/openharmony
-          export OHOS_BASE_SDK_HOME=$OHOS_NDK_HOME
-          export OHOS_SDK_NATIVE=$OHOS_NDK_HOME
-          export HOS_SDK_HOME=$OHOS_NDK_HOME
-          export OHOS_SDK_HOME=$OHOS_NDK_HOME
-
-          rustup target add aarch64-unknown-linux-ohos
-          cargo install ohrs
-          bash scripts/ohos-native.sh
-          rm -rf native
-
-          sed -i 's/  modal_bottom_sheet: \^3.0.0-pre/  modal_bottom_sheet:\n    git:\n      url: https:\/\/github.com\/niuhuan\/modal_bottom_sheet.git\n      branch: ohos\n      path: modal_bottom_sheet/g' pubspec.yaml
-          flutter build hap --target-platform ohos-arm64
-
-      - name: Install rust target and build (Android-arm64)
+      - name: Build (Android-arm64)
         if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'android-arm64')
         run: |
           export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}
-          rustup target install aarch64-linux-android
-          cd native/jmbackend/platforms/android
-          cargo ndk -o ../../../../android/app/src/main/jniLibs -t arm64-v8a build --release
-          cd ../../../..
           flutter build apk --target-platform android-arm64
 
-      - name: Install rust target and build (Android-arm32)
+      - name: Build (Android-arm32)
         if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'android-arm32')
         run: |
           export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}
-          rustup target install armv7-linux-androideabi
-          cd native/jmbackend/platforms/android
-          cargo ndk -o ../../../../android/app/src/main/jniLibs -t armeabi-v7a build --release
-          cd ../../../..
           flutter build apk --target-platform android-arm
 
-      - name: Install rust target and build (Android-x86_64)
+      - name: Build (Android-x86_64)
         if: steps.check_asset.outputs.skip_build != 'true' && ( matrix.config.target == 'android-x86_64')
         run: |
           export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${{ env.NDK_VERSION }}
-          rustup target install x86_64-linux-android
-          cd native/jmbackend/platforms/android
-          cargo ndk -o ../../../../android/app/src/main/jniLibs -t x86_64 build --release
-          cd ../../../..
           flutter build apk --target-platform android-x64
 
       - name: Install dependencies and build (Linux)
@@ -261,12 +174,6 @@ jobs:
           curl -JOL https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod a+x appimagetool-x86_64.AppImage
           mv appimagetool-x86_64.AppImage appimagetool
-
-          cargo build --manifest-path native/jmbackend/platforms/linux/Cargo.toml --features= --lib --release --target=x86_64-unknown-linux-gnu
-          cp native/jmbackend/platforms/linux/target/x86_64-unknown-linux-gnu/release/librust.a linux/
-          cbindgen native/jmbackend/src/lib.rs -l c++ > linux/rust.h
-          
-          cbindgen native/jmbackend/platforms/linux/src/lib.rs -l c++ > linux/rust1.h
 
           flutter config --enable-linux-desktop
           flutter build linux --release
@@ -279,9 +186,6 @@ jobs:
       - name: build (windows)
         if: steps.check_asset.outputs.skip_build != 'true' && matrix.config.target == 'windows'
         run: |
-          cargo build --manifest-path native/jmbackend/platforms/windows/Cargo.toml --release --target x86_64-pc-windows-msvc
-          cp native/jmbackend/platforms/windows/target/x86_64-pc-windows-msvc/release/rust.lib windows/          
-          cbindgen native/jmbackend/src/lib.rs -l c++ > windows/rust.h
           flutter config --enable-windows-desktop
           flutter build windows
           cd build/windows/x64/runner/Release
@@ -291,12 +195,6 @@ jobs:
       - name: Build (macos)
         if: steps.check_asset.outputs.skip_build != 'true' && matrix.config.target == 'macos'
         run: |
-          rustup target install x86_64-apple-darwin
-          rustup target install aarch64-apple-darwin
-          cargo build --manifest-path native/jmbackend/platforms/macos/Cargo.toml --release --target x86_64-apple-darwin
-          cargo build --manifest-path native/jmbackend/platforms/macos/Cargo.toml --release --target aarch64-apple-darwin
-          lipo -create -output macos/librust.a native/jmbackend/platforms/macos/target/x86_64-apple-darwin/release/librust.a native/jmbackend/platforms/macos/target/aarch64-apple-darwin/release/librust.a
-          cbindgen native/jmbackend/src/lib.rs -l c > macos/rust.h
           flutter config --enable-macos-desktop
           flutter build macos
           cd build
@@ -324,13 +222,6 @@ jobs:
           name: 'nosign.ipa'
           path: 'build/nosign.ipa'
           retention-days: 3
-      - if: steps.check_asset.outputs.skip_build != 'true' && matrix.config.target == 'ohos-arm64'
-        name: 'Upload Artifact (ohos-arm64)'
-        uses: actions/upload-artifact@v4
-        with:
-          name: 'entry-default-unsigned.hap'
-          path: 'ohos/entry/build/default/outputs/default/entry-default-unsigned.hap'
-          retention-days: 3
       - if: steps.check_asset.outputs.skip_build != 'true' && startsWith(matrix.config.target, 'android')
         name: 'Upload Artifact (Android)'
         uses: actions/upload-artifact@v4
@@ -357,4 +248,3 @@ jobs:
         with:
           name: 'windows.zip'
           path: 'build/windows.zip'
-

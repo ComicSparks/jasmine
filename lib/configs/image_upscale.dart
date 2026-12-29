@@ -1,18 +1,21 @@
-import 'dart:convert';
-import 'dart:ffi';
-import 'dart:io';
-import 'dart:isolate';
+import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
+import 'package:jasmine/src/rust/api/upscale.dart' as rust_upscale;
 
 import '../basic/methods.dart';
+import '../screens/onnx_models_screen.dart';
+import 'onnx_models.dart';
+
+/// 图片处理方式，三者互斥。
+enum ImageProcessEngine { none, upscale, onnx }
 
 enum ImageUpscaleMode { off, screenWidth, screenHeight, always }
 
 enum ImageUpscaleType { artcnn, acnet, anime4k, lanczos3, fsr1 }
 
+ImageProcessEngine _engine = ImageProcessEngine.none;
 ImageUpscaleMode _mode = ImageUpscaleMode.off;
 int _threshold = 50;
 ImageUpscaleType _type = ImageUpscaleType.anime4k;
@@ -27,7 +30,6 @@ String _gpuBackend = '';
 List<_Gpu> _gpus = [];
 int _notedW = 0;
 int _notedH = 0;
-void Function(int, int)? _noteViewNative;
 
 class _Gpu {
   final String name;
@@ -49,15 +51,19 @@ Future<String> _load(String key, String fallback) async {
 }
 
 const _zh = {
-  'mode': '图片超分',
+  'process': '图片处理',
+  'engine_none': '无',
+  'engine_upscale': '超分',
+  'engine_hint': '超分和 ONNX 只能选一种。处理失败时会显示错误',
+  'mode': '处理条件',
   'off': '关闭',
   'screen_width': '屏幕宽度',
   'screen_height': '屏幕高度',
-  'always': '始终开启',
+  'always': '始终',
   'mode_hint': '屏幕宽度按窄边比较，屏幕高度按宽边比较，单位是物理像素',
   'threshold': '超分临界值',
   'below': '小于 {n}%',
-  'threshold_hint': '图片这一边小于屏幕参考边的这个百分比时才超分',
+  'threshold_hint': '图片这一边小于屏幕参考边的这个百分比时才处理',
   'type': '超分类型',
   'param': '类型参数',
   'factor': '超分倍数',
@@ -84,6 +90,13 @@ Future<void> initImageUpscale() async {
     (item) => item.name == modeName,
     orElse: () => ImageUpscaleMode.off,
   );
+  final engineName = await _load('imageProcessEngine', '');
+  // 旧版本没有这一项，按超分条件推出。
+  _engine = ImageProcessEngine.values.firstWhere(
+    (item) => item.name == engineName,
+    orElse: () => _mode == ImageUpscaleMode.off ? ImageProcessEngine.none : ImageProcessEngine.upscale,
+  );
+  await initOnnx();
   _threshold = (int.tryParse(await _load('imageUpscaleThreshold', '50')) ?? 50)
       .clamp(1, 100);
   final typeName = await _load('imageUpscaleType', 'anime4k');
@@ -128,16 +141,16 @@ void noteUpscaleView(BuildContext context) {
   _notedW = w;
   _notedH = h;
   try {
-    _noteViewNative ??= _openRust().lookupFunction<Void Function(Uint32, Uint32), void Function(int, int)>(
-      'note_upscale_view_ffi',
-    );
-    _noteViewNative!(w, h);
+    rust_upscale.noteUpscaleView(width: w, height: h);
   } catch (err) {
     debugPrint('upscale view: $err');
   }
 }
 
-Future<void> _save(String key, String value) => methods.saveProperty(key, value);
+Future<void> _save(String key, String value) async {
+  await methods.saveProperty(key, value);
+  imageProcessChanged();
+}
 
 Future<void> _setType(ImageUpscaleType type) async {
   _type = type;
@@ -313,20 +326,132 @@ class _Action {
   const _Action(this.icon, this.title, this.value, this.detail, this.run);
 }
 
-List<_Action> _actions() {
-  final items = <_Action>[
-    _Action(Icons.photo_size_select_large, _t('mode'), _modeLabel(_mode), _t('mode_hint'), _chooseMode),
-  ];
-  if (_mode == ImageUpscaleMode.screenWidth || _mode == ImageUpscaleMode.screenHeight) {
-    items.add(_Action(
-      Icons.straighten,
-      _t('threshold'),
-      _t('below').replaceAll('{n}', '$_threshold'),
-      _t('threshold_hint'),
-      _chooseThreshold,
-    ));
+/// 不支持 ONNX 的系统上，保存过的 ONNX 按“无”处理。
+ImageProcessEngine get _activeEngine =>
+    _engine == ImageProcessEngine.onnx && !onnxSupported ? ImageProcessEngine.none : _engine;
+
+String _engineLabel(ImageProcessEngine engine) {
+  switch (engine) {
+    case ImageProcessEngine.none:
+      return _t('engine_none');
+    case ImageProcessEngine.upscale:
+      return _t('engine_upscale');
+    case ImageProcessEngine.onnx:
+      return 'ONNX';
   }
-  if (_mode != ImageUpscaleMode.off) {
+}
+
+List<_Action> _onnxActions() {
+  final model = onnxModel;
+  return [
+    _Action(Icons.auto_awesome, onnxText('model'), model?.name ?? onnxText('none'), null, _openOnnxModels),
+    if (model != null) ...[
+      _Action(Icons.tune, onnxText('params'), _onnxParamsLabel(model), onnxText('params_hint'), _openOnnxParams),
+      if (onnxGpu.isNotEmpty)
+        _Action(
+          Icons.memory,
+          onnxText('device'),
+          onnxDevice == 'gpu' ? 'GPU ($onnxGpu)' : 'CPU',
+          onnxDevice == 'gpu' ? onnxText('gpu_hint') : null,
+          _chooseOnnxDevice,
+        ),
+      _Action(
+        Icons.photo_size_select_large,
+        onnxText('condition'),
+        _modeLabel(_onnxModeValue),
+        _onnxModeValue == ImageUpscaleMode.always ? null : _t('mode_hint'),
+        _chooseOnnxMode,
+      ),
+      if (_onnxModeValue != ImageUpscaleMode.always)
+        _Action(
+          Icons.straighten,
+          onnxText('threshold'),
+          onnxText('below', {'n': '$onnxThreshold'}),
+          _t('threshold_hint'),
+          _chooseOnnxThreshold,
+        ),
+    ],
+  ];
+}
+
+String _onnxParamsLabel(OnnxModel model) => model.isUpscale
+    ? '${onnxText('factor')} ${(model.params['factor'] as num).toStringAsFixed(1)}×'
+    : '${onnxText('size')} ${model.params['size']}';
+
+ImageUpscaleMode get _onnxModeValue => ImageUpscaleMode.values.firstWhere(
+      (mode) => mode.name == onnxMode && mode != ImageUpscaleMode.off,
+      orElse: () => ImageUpscaleMode.always,
+    );
+
+Future<void> _openOnnxModels(BuildContext context) async {
+  await Navigator.of(context).push(MaterialPageRoute(builder: (context) => const OnnxModelsScreen()));
+}
+
+Future<void> _openOnnxParams(BuildContext context) async {
+  final model = onnxModel;
+  if (model == null) return;
+  await Navigator.of(context).push(MaterialPageRoute(builder: (context) => OnnxParamsScreen(model: model)));
+}
+
+Future<void> _chooseOnnxDevice(BuildContext context) async {
+  final picked = await _pick<String>(context, onnxText('device'), [
+    ('cpu', 'CPU', null),
+    ('gpu', 'GPU ($onnxGpu)', onnxText('gpu_hint')),
+  ]);
+  if (picked == null) return;
+  onnxDevice = picked;
+  await saveOnnxChoice();
+}
+
+Future<void> _chooseOnnxMode(BuildContext context) async {
+  final picked = await _pickMode(context, onnxText('condition'));
+  if (picked == null) return;
+  onnxMode = picked.name;
+  await saveOnnxChoice();
+}
+
+Future<void> _chooseOnnxThreshold(BuildContext context) async {
+  final picked = await _pickThreshold(context, onnxThreshold);
+  if (picked == null) return;
+  onnxThreshold = picked.clamp(1, 100);
+  await saveOnnxChoice();
+}
+
+Future<void> _chooseEngine(BuildContext context) async {
+  final picked = await _pick<ImageProcessEngine>(context, _t('process'), [
+    for (final engine in ImageProcessEngine.values)
+      if (engine != ImageProcessEngine.onnx || onnxSupported) (engine, _engineLabel(engine), null),
+  ]);
+  if (picked == null) return;
+  _engine = picked;
+  if (picked == ImageProcessEngine.upscale && _mode == ImageUpscaleMode.off) {
+    _mode = ImageUpscaleMode.screenWidth;
+    await _save('imageUpscaleMode', _mode.name);
+  }
+  await _save('imageProcessEngine', picked.name);
+  // 不用 ONNX 时把模型从内存里释放掉。
+  if (picked != ImageProcessEngine.onnx) unawaited(onnxCall('release').catchError((_) => null));
+}
+
+List<_Action> _actions() {
+  final engine = _activeEngine;
+  final items = <_Action>[
+    _Action(Icons.auto_fix_high, _t('process'), _engineLabel(engine), _t('engine_hint'), _chooseEngine),
+  ];
+  if (engine == ImageProcessEngine.onnx) items.addAll(_onnxActions());
+  if (engine == ImageProcessEngine.upscale) {
+    items.add(
+      _Action(Icons.photo_size_select_large, _t('mode'), _modeLabel(_mode), _t('mode_hint'), _chooseMode),
+    );
+    if (_mode == ImageUpscaleMode.screenWidth || _mode == ImageUpscaleMode.screenHeight) {
+      items.add(_Action(
+        Icons.straighten,
+        _t('threshold'),
+        _t('below').replaceAll('{n}', '$_threshold'),
+        _t('threshold_hint'),
+        _chooseThreshold,
+      ));
+    }
     items.add(_Action(Icons.auto_awesome, _t('type'), _typeLabel(_type), _typeDetail(_type), _chooseType));
     if (_hasParam) {
       items.add(_Action(Icons.tune, _t('param'), _paramLabel(), _paramDetail(), _chooseParam));
@@ -375,22 +500,26 @@ List<Widget> imageUpscaleTiles(
   ];
 }
 
+Future<ImageUpscaleMode?> _pickMode(BuildContext context, String title) => _pick<ImageUpscaleMode>(
+      context,
+      title,
+      [
+        for (final mode in ImageUpscaleMode.values)
+          if (mode != ImageUpscaleMode.off)
+            (mode, _modeLabel(mode), mode == ImageUpscaleMode.always ? null : _t('mode_hint')),
+      ],
+    );
+
 Future<void> _chooseMode(BuildContext context) async {
-  final picked = await _pick<ImageUpscaleMode>(
-    context,
-    _t('mode'),
-    ImageUpscaleMode.values
-        .map((mode) => (mode, _modeLabel(mode), mode == ImageUpscaleMode.off ? null : _t('mode_hint')))
-        .toList(),
-  );
+  final picked = await _pickMode(context, _t('mode'));
   if (picked == null) return;
   _mode = picked;
   await _save('imageUpscaleMode', picked.name);
 }
 
-Future<void> _chooseThreshold(BuildContext context) async {
-  var value = _threshold.toDouble();
-  final picked = await showDialog<int>(
+Future<int?> _pickThreshold(BuildContext context, int current) {
+  var value = current.toDouble();
+  return showDialog<int>(
     context: context,
     builder: (context) {
       return AlertDialog(
@@ -422,6 +551,10 @@ Future<void> _chooseThreshold(BuildContext context) async {
       );
     },
   );
+}
+
+Future<void> _chooseThreshold(BuildContext context) async {
+  final picked = await _pickThreshold(context, _threshold);
   if (picked == null) return;
   _threshold = picked.clamp(1, 100);
   await _save('imageUpscaleThreshold', '$_threshold');
@@ -555,61 +688,11 @@ Future<void> _chooseDevice(BuildContext context) async {
   }
 }
 
-class _ListedGpu {
-  final String name;
-  final String backend;
-  final int vendor;
-  final int device;
-  const _ListedGpu(this.name, this.backend, this.vendor, this.device);
+Future<List<rust_upscale.UpscaleGpu>> listUpscaleGpus() {
+  return rust_upscale.listUpscaleGpus();
 }
 
-class _Scaled {
-  final Uint8List rgba;
-  const _Scaled(this.rgba);
-}
-
-DynamicLibrary _openRust() {
-  final os = Platform.operatingSystem;
-  if (os == 'android' || os == 'ohos') return DynamicLibrary.open('librust.so');
-  if (os == 'ios' || os == 'macos') return DynamicLibrary.process();
-  return DynamicLibrary.executable();
-}
-
-/// 在当前 isolate 取出符号地址。后台 isolate 再按地址绑定，避免 iOS 上 dlsym 失败。
-int _rustSymbol(String name) =>
-    _openRust().lookup<NativeFunction<IntPtr Function()>>(name).address;
-
-/// 必须在主 isolate 里查符号。iOS 上后台 isolate 的 dlsym 看不到主程序里的 Rust 符号，
-/// 失败会被初始化吃掉，设置里就只剩 CPU。
-Future<List<_ListedGpu>> listUpscaleGpus() => Future(_listGpusBlocking);
-
-List<_ListedGpu> _listGpusBlocking() {
-  final lib = _openRust();
-  final list = lib.lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
-    'list_upscale_gpus_ffi',
-  );
-  final freeStr = lib.lookupFunction<Void Function(Pointer<Utf8>), void Function(Pointer<Utf8>)>(
-    'free_str_ffi',
-  );
-  final ptr = list();
-  try {
-    final decoded = jsonDecode(ptr.toDartString());
-    if (decoded is! List) return const [];
-    return decoded.map((item) {
-      final map = Map<String, dynamic>.from(item as Map);
-      return _ListedGpu(
-        '${map['name'] ?? ''}',
-        '${map['backend'] ?? ''}',
-        (map['vendor'] as num?)?.toInt() ?? 0,
-        (map['device'] as num?)?.toInt() ?? 0,
-      );
-    }).toList();
-  } finally {
-    freeStr(ptr);
-  }
-}
-
-Future<_Scaled> upscaleRgba({
+Future<Uint8List> upscaleRgba({
   required Uint8List rgba,
   required int width,
   required int height,
@@ -622,148 +705,22 @@ Future<_Scaled> upscaleRgba({
   required int gpuDevice,
   required String gpuName,
   required String gpuBackend,
-}) {
-  final scale = _rustSymbol('upscale_rgba_ffi');
-  final freeStr = _rustSymbol('free_str_ffi');
-  final freeBytes = _rustSymbol('free_bytes_ffi');
-  return Isolate.run(
-    () => _upscaleBlocking(
-      scale,
-      freeStr,
-      freeBytes,
-      rgba,
-      width,
-      height,
-      targetWidth,
-      targetHeight,
-      method,
-      param,
-      device,
-      gpuVendor,
-      gpuDevice,
-      gpuName,
-      gpuBackend,
-    ),
+}) async {
+  final out = await rust_upscale.upscaleRgba(
+    rgba: rgba,
+    width: width,
+    height: height,
+    targetWidth: targetWidth,
+    targetHeight: targetHeight,
+    method: method,
+    param: param,
+    device: device,
+    gpuVendor: gpuVendor,
+    gpuDevice: gpuDevice,
+    gpuName: gpuName,
+    gpuBackend: gpuBackend,
   );
-}
-
-_Scaled _upscaleBlocking(
-  int scaleAddress,
-  int freeStrAddress,
-  int freeBytesAddress,
-  Uint8List rgba,
-  int width,
-  int height,
-  int targetWidth,
-  int targetHeight,
-  String method,
-  String param,
-  String device,
-  int gpuVendor,
-  int gpuDevice,
-  String gpuName,
-  String gpuBackend,
-) {
-  final scale = Pointer<NativeFunction<Pointer<Utf8> Function(
-        Pointer<Uint8>,
-        IntPtr,
-        Uint32,
-        Uint32,
-        Uint32,
-        Uint32,
-        Pointer<Utf8>,
-        Pointer<Utf8>,
-        Pointer<Utf8>,
-        Uint32,
-        Uint32,
-        Pointer<Utf8>,
-        Pointer<Utf8>,
-        Pointer<Pointer<Uint8>>,
-        Pointer<IntPtr>,
-        Pointer<IntPtr>,
-        Pointer<Uint32>,
-        Pointer<Uint32>,
-      )>>.fromAddress(scaleAddress).asFunction<Pointer<Utf8> Function(
-        Pointer<Uint8>,
-        int,
-        int,
-        int,
-        int,
-        int,
-        Pointer<Utf8>,
-        Pointer<Utf8>,
-        Pointer<Utf8>,
-        int,
-        int,
-        Pointer<Utf8>,
-        Pointer<Utf8>,
-        Pointer<Pointer<Uint8>>,
-        Pointer<IntPtr>,
-        Pointer<IntPtr>,
-        Pointer<Uint32>,
-        Pointer<Uint32>,
-      )>();
-  final freeStr = Pointer<NativeFunction<Void Function(Pointer<Utf8>)>>.fromAddress(freeStrAddress)
-      .asFunction<void Function(Pointer<Utf8>)>();
-  final freeBytes =
-      Pointer<NativeFunction<Void Function(Pointer<Uint8>, IntPtr, IntPtr)>>.fromAddress(
-        freeBytesAddress,
-      ).asFunction<void Function(Pointer<Uint8>, int, int)>();
-  final src = malloc<Uint8>(rgba.length);
-  final methodPtr = method.toNativeUtf8();
-  final paramPtr = param.toNativeUtf8();
-  final devicePtr = device.toNativeUtf8();
-  final namePtr = gpuName.toNativeUtf8();
-  final backendPtr = gpuBackend.toNativeUtf8();
-  final outPtr = calloc<Pointer<Uint8>>();
-  final outLen = calloc<IntPtr>();
-  final outCap = calloc<IntPtr>();
-  final outW = calloc<Uint32>();
-  final outH = calloc<Uint32>();
-  try {
-    src.asTypedList(rgba.length).setAll(0, rgba);
-    final err = scale(
-      src,
-      rgba.length,
-      width,
-      height,
-      targetWidth,
-      targetHeight,
-      methodPtr,
-      paramPtr,
-      devicePtr,
-      gpuVendor,
-      gpuDevice,
-      namePtr,
-      backendPtr,
-      outPtr,
-      outLen,
-      outCap,
-      outW,
-      outH,
-    );
-    if (err.address != 0) {
-      final message = err.toDartString();
-      freeStr(err);
-      throw StateError(message);
-    }
-    final len = outLen.value;
-    final bytes = Uint8List.fromList(outPtr.value.asTypedList(len));
-    freeBytes(outPtr.value, len, outCap.value);
-    return _Scaled(bytes);
-  } finally {
-    malloc.free(src);
-    malloc.free(methodPtr);
-    malloc.free(paramPtr);
-    malloc.free(devicePtr);
-    malloc.free(namePtr);
-    malloc.free(backendPtr);
-    calloc.free(outPtr);
-    calloc.free(outLen);
-    calloc.free(outCap);
-    calloc.free(outW);
-    calloc.free(outH);
-  }
+  return out.rgba;
 }
 
 Future<T?> _pick<T>(BuildContext context, String title, List<(T, String, String?)> options) {

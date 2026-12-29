@@ -49,26 +49,17 @@ app.*.map.json
 .idea/
 
 /android/**/*.so
-/macos/rust.h
-/macos/librust.a
-/ios/rust.h
-/ios/librust.a
 
 /lib/assets/version.txt
 
 cmake-build-*/
-windows/rust.h
-windows/rust.lib
-windows/rust1.h
 /data/
 
 pubspec.lock
 Cargo.lock
 target/
+rust/target/
 
-linux/librust.a
-linux/rust.h
-linux/rust1.h
 linux/build/
 
 tests_data/

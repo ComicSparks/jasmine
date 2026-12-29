@@ -8,20 +8,12 @@ import LocalAuthentication
 
     private func setupMethodChannel(
         binaryMessenger: FlutterBinaryMessenger,
-        documentDirectory: String
+        documentDirectory: String,
+        applicationSupportDirectory: String
     ) {
         FlutterMethodChannel(name: "methods", binaryMessenger: binaryMessenger).setMethodCallHandler { (call, result) in
             Thread {
                 switch (call.method){
-                case "invoke":
-                    if let params = call.arguments as? String{
-                        let chars = params.cString(using: String.Encoding.utf8)
-                        let rsp = invoke_ffi(chars!)
-                        let response = String.init(utf8String: rsp!)
-                        free_str_ffi(rsp)
-                        result(response)
-                    }
-                    break
                 case "saveImageFileToGallery":
                     if let path = call.arguments as? String{
                         do {
@@ -41,6 +33,8 @@ import LocalAuthentication
                     }
                 case "iosGetDocumentDir" :
                     result(documentDirectory)
+                case "iosGetApplicationSupportDir":
+                    result(applicationSupportDirectory)
                 case "verifyAuthentication":
                     let context = LAContext()
                     let can = context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
@@ -64,17 +58,15 @@ import LocalAuthentication
     ) -> Bool {
 
         let documentDirectory = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true)[0]
-        let fromChars = documentDirectory.cString(using: String.Encoding.utf8)
-
         let applicationSupportDirectory = NSSearchPathForDirectoriesInDomains(.applicationSupportDirectory, .userDomainMask, true)[0]
-        let chars = applicationSupportDirectory.cString(using: String.Encoding.utf8)
-
-        migration_ffi(fromChars,chars)
-        init_ffi(chars!)
 
         flutterEngine.run()
         GeneratedPluginRegistrant.register(with: flutterEngine)
-        setupMethodChannel(binaryMessenger: flutterEngine.binaryMessenger, documentDirectory: documentDirectory)
+        setupMethodChannel(
+            binaryMessenger: flutterEngine.binaryMessenger,
+            documentDirectory: documentDirectory,
+            applicationSupportDirectory: applicationSupportDirectory
+        )
 
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }

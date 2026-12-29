@@ -48,6 +48,9 @@ class _BrowserBottomSheetState extends State<_BrowserBottomSheet> {
   void initState() {
     currentPagerControllerModeEvent.subscribe(_setState);
     currentPagerViewModeEvent.subscribe(_setState);
+    pageColumnEvent.subscribe(_setState);
+    pagerCoverRateEvent.subscribe(_setState);
+    autoCleanEvent.subscribe(_setState);
     super.initState();
   }
 
@@ -55,6 +58,9 @@ class _BrowserBottomSheetState extends State<_BrowserBottomSheet> {
   void dispose() {
     currentPagerControllerModeEvent.unsubscribe(_setState);
     currentPagerViewModeEvent.unsubscribe(_setState);
+    pageColumnEvent.unsubscribe(_setState);
+    pagerCoverRateEvent.unsubscribe(_setState);
+    autoCleanEvent.unsubscribe(_setState);
     super.dispose();
   }
 
