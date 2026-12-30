@@ -196,12 +196,23 @@ Future<String> jm3X4Cover({required PlatformInt64 comicId}) =>
 Future<String> jmSquareCover({required PlatformInt64 comicId}) =>
     RustLib.instance.api.crateApiJasmineJmSquareCover(comicId: comicId);
 
-/// 取图，需要时接着超分或加工，返回要显示的文件。
-Future<String> jmPageImage({
+/// 一页最先显示的图：处理过的直接返回结果，否则只取原图。
+Future<PageSource> jmPageSource({
   required PlatformInt64 id,
   required String imageName,
   required String reading,
-}) => RustLib.instance.api.crateApiJasmineJmPageImage(
+}) => RustLib.instance.api.crateApiJasmineJmPageSource(
+  id: id,
+  imageName: imageName,
+  reading: reading,
+);
+
+/// 原图已经显示后超分或加工，返回要显示的文件。
+Future<String> jmPageProcess({
+  required PlatformInt64 id,
+  required String imageName,
+  required String reading,
+}) => RustLib.instance.api.crateApiJasmineJmPageProcess(
   id: id,
   imageName: imageName,
   reading: reading,
@@ -218,7 +229,7 @@ Future<String> translateJmPageImage({
   reading: reading,
 );
 
-/// 关闭阅读器或切换章节时调用，放弃这个编号还在排队的加工和翻译。
+/// 关闭阅读器或切换章节时调用，放弃这个编号还在排队的加工和翻译。滚远时传一页的编号。
 void endReading({required String reading}) =>
     RustLib.instance.api.crateApiJasmineEndReading(reading: reading);
 

@@ -11,7 +11,7 @@ import 'package:jasmine/basic/methods.dart';
 import 'package:jasmine/screens/components/types.dart';
 
 import '../file_photo_view_screen.dart';
-import 'translate_overlay.dart';
+import 'reading_session.dart';
 
 //JM3x4Cover
 class JM3x4ImageProvider extends ImageProvider<JM3x4ImageProvider> {
@@ -183,298 +183,87 @@ class _JMPhotoImageState extends State<JMPhotoImage> {
   }
 }
 
-/// 一页的编号，建立 `ReadingSession` 时也用它。
-String pageImageKey(int id, String imageName) => '$id\n$imageName';
-
-typedef _Source = ({String path, Size size});
-
-/// 取过的图。处理设置变化时要重新取。
-final Map<String, Future<_Source>> _pageImageFetches = {};
-final Map<String, _Source> _pageImageSources = {};
+/// 一页怎么取，建立 `ReadingSession` 时使用。
+PageLoader jmPageLoader(int id, String imageName) => PageLoader(
+      name: '$id/$imageName',
+      first: (reading) async {
+        final page = await methods.jmPageSource(id, imageName, reading: reading);
+        return (
+          path: page.path,
+          size: page.width == 0 ? null : Size(page.width.toDouble(), page.height.toDouble()),
+          pending: page.pending,
+          overlay: page.overlay,
+        );
+      },
+      process: (reading) => methods.jmPageProcess(id, imageName, reading: reading),
+      translate: (reading) => methods.translateJmPageImage(id, imageName, reading: reading),
+      clear: () => methods.deleteJmPageImageCache(id, imageName),
+      image: (path) => FileImage(File(path)),
+    );
 
 /// 图片处理设置变了，丢掉已经取到的路径和解码结果。
 void resetPageImages() {
-  _pageImageFetches.clear();
-  _pageImageSources.clear();
+  resetReadingImages();
   PaintingBinding.instance.imageCache.clear();
 }
 
-Future<_Source> _fetchPageImage(int id, String imageName, String reading) {
-  final key = pageImageKey(id, imageName);
-  final running = _pageImageFetches[key];
-  if (running != null) return running;
-  late final Future<_Source> fetch;
-  fetch = () async {
-    // 让出一次，下面的判断才能看到自己。
-    await null;
-    try {
-      final path = await methods.jmPageImage(id, imageName, reading: reading);
-      final size = await methods.imageSize(path);
-      final source = (path: path, size: Size(size.w.toDouble(), size.h.toDouble()));
-      if (identical(_pageImageFetches[key], fetch)) _pageImageSources[key] = source;
-      return source;
-    } finally {
-      // 成功的在 _pageImageSources 里。失败和取消的不留，下次重新取。
-      if (identical(_pageImageFetches[key], fetch)) _pageImageFetches.remove(key);
-    }
-  }();
-  _pageImageFetches[key] = fetch;
-  return fetch;
-}
-
-/// 提前取一页，翻到时直接显示。失败时等翻到那一页再提示。
-Future<void> preloadPageImage(BuildContext context, int id, String imageName, ReadingSession session) async {
-  try {
-    final _Source source = _pageImageSources[pageImageKey(id, imageName)] ??
-        await fetchForReading<_Source>(session, () => _fetchPageImage(id, imageName, session.id));
-    if (context.mounted) await precacheImage(FileImage(File(source.path)), context);
-  } catch (err) {
-    if (!isReadingEnded(err)) debugPrient('preload $imageName: $err');
-  }
-}
-
-/// 一页的加载过程：下载，需要时接着超分或加工，全部完成后才显示。
-class PageImageLoader extends ChangeNotifier {
-  final int id;
-  final String imageName;
-  final ReadingSession? session;
-
-  _Source? _source;
-  Object? _error;
-  bool _closed = false;
-
-  PageImageLoader(this.id, this.imageName, this.session) {
-    _source = _pageImageSources[pageImageKey(id, imageName)];
-    if (_source == null) _start();
-  }
-
-  String? get path => _source?.path;
-  Object? get error => _error;
-
-  /// 原图尺寸，超分后也按它排版。
-  Size? get size => _source?.size;
-
-  /// 只重新处理，下载过的原图保留。
-  void retry() {
-    _error = null;
-    _start();
-    notifyListeners();
-  }
-
-  /// 连原图一起重新下载。
-  Future<void> reload() async {
-    final key = pageImageKey(id, imageName);
-    _pageImageFetches.remove(key);
-    _pageImageSources.remove(key);
-    _source = null;
-    _error = null;
-    notifyListeners();
-    await methods.deleteJmPageImageCache(id, imageName);
-    if (!_closed) await _start();
-  }
-
-  Future<void> _start() async {
-    try {
-      _source = await fetchForReading(session, () => _fetchPageImage(id, imageName, session?.id ?? ''));
-    } catch (err) {
-      // 阅读已经结束，不算错误，也不会再显示。
-      if (isReadingEnded(err)) return;
-      debugPrient('image $imageName: $err');
-      _error = err;
-    }
-    if (!_closed) notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _closed = true;
-    super.dispose();
-  }
-}
-
-/// 阅读页的图片，上面叠加译文。
-Widget _translated(int id, String imageName, BoxFit fit, Widget child) => TranslateLayer(
-      page: pageImageKey(id, imageName),
-      fit: fit,
-      load: (reading) => methods.translateJmPageImage(id, imageName, reading: reading),
-      child: child,
-    );
-
 /// 滚动阅读器里的一页，大小由阅读器给出。
-class JMPageImage extends StatefulWidget {
-  final int id;
-  final String imageName;
+class JMPageImage extends StatelessWidget {
+  final PageState page;
   final double? width;
   final double? height;
-  final Function(Size size)? onTrueSize;
 
-  const JMPageImage(this.id, this.imageName,
-      {Key? key, this.width, this.height, this.onTrueSize})
-      : super(key: key);
+  const JMPageImage(this.page, {super.key, this.width, this.height});
 
   @override
-  State<StatefulWidget> createState() => _JMPageImageState();
-}
-
-class _JMPageImageState extends State<JMPageImage>
-    with AutomaticKeepAliveClientMixin {
-  PageImageLoader? _loader;
-  ReadingSession? _session;
-  Size? _reported;
-
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final session = ReadingScope.of(context);
-    if (_loader != null && session == _session) return;
-    _session = session;
-    _bind();
-  }
-
-  @override
-  void didUpdateWidget(covariant JMPageImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id || oldWidget.imageName != widget.imageName) {
-      _bind();
-    }
-  }
-
-  @override
-  void dispose() {
-    _loader?.dispose();
-    super.dispose();
-  }
-
-  void _bind() {
-    _reported = null;
-    _loader?.dispose();
-    final loader = _loader = PageImageLoader(widget.id, widget.imageName, _session)..addListener(_changed);
-    if (loader.size != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _reportSize();
-      });
-    }
-  }
-
-  void _changed() {
-    if (!mounted) return;
-    _reportSize();
-    setState(() {});
-  }
-
-  void _reportSize() {
-    final size = _loader?.size;
-    if (size == null || size == _reported) return;
-    _reported = size;
-    widget.onTrueSize?.call(size);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    final loader = _loader!;
-    final path = loader.path;
-    if (path == null) {
-      if (loader.error == null) return buildLoading(context, widget.width, widget.height);
-      return buildError(
-        context,
-        widget.width,
-        widget.height,
-        error: loader.error,
-        onReload: loader.reload,
-        onRetry: loader.retry,
+  Widget build(BuildContext context) => ReaderPageView(
+        page: page,
+        fit: BoxFit.cover,
+        loading: (context) => buildLoading(context, width, height),
+        error: (context, error) => buildError(
+          context,
+          width,
+          height,
+          error: error,
+          onReload: page.reload,
+          onRetry: page.retry,
+        ),
+        image: (context, path) => buildFile(context, path, width, height, gapless: true),
       );
-    }
-    return _translated(
-      widget.id,
-      widget.imageName,
-      BoxFit.cover,
-      buildFile(context, path, widget.width, widget.height),
-    );
-  }
 }
 
 /// 翻页阅读器里的一页，大小由外层决定。
-class ReaderPageImage extends StatefulWidget {
-  final int id;
-  final String imageName;
+class ReaderPageImage extends StatelessWidget {
+  final PageState page;
 
-  const ReaderPageImage(this.id, this.imageName, {super.key});
+  const ReaderPageImage(this.page, {super.key});
 
-  @override
-  State<ReaderPageImage> createState() => _ReaderPageImageState();
-}
-
-class _ReaderPageImageState extends State<ReaderPageImage> {
-  PageImageLoader? _loader;
-  ReadingSession? _session;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final session = ReadingScope.of(context);
-    if (_loader != null && session == _session) return;
-    _session = session;
-    _bind();
-  }
-
-  @override
-  void didUpdateWidget(covariant ReaderPageImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id || oldWidget.imageName != widget.imageName) _bind();
-  }
-
-  @override
-  void dispose() {
-    _loader?.dispose();
-    super.dispose();
-  }
-
-  void _bind() {
-    _loader?.dispose();
-    _loader = PageImageLoader(widget.id, widget.imageName, _session)
-      ..addListener(() {
-        if (mounted) setState(() {});
-      });
-  }
-
-  Widget _failed(PageImageLoader loader, Object error) => LayoutBuilder(
+  Widget _failed(Object error) => LayoutBuilder(
         builder: (context, constraints) => buildError(
           context,
           constraints.maxWidth,
           constraints.maxHeight,
           error: error,
-          onReload: loader.reload,
-          onRetry: loader.retry,
+          onReload: page.reload,
+          onRetry: page.retry,
         ),
       );
 
   @override
-  Widget build(BuildContext context) {
-    final loader = _loader!;
-    final path = loader.path;
-    if (path == null) {
-      final error = loader.error;
-      if (error != null) return _failed(loader, error);
-      return LayoutBuilder(
-        builder: (context, constraints) => buildLoading(context, constraints.maxWidth, constraints.maxHeight),
-      );
-    }
-    return _translated(
-      widget.id,
-      widget.imageName,
-      BoxFit.contain,
-      Image(
-        image: FileImage(File(path)),
+  Widget build(BuildContext context) => ReaderPageView(
+        page: page,
         fit: BoxFit.contain,
-        gaplessPlayback: true,
-        errorBuilder: (context, error, stack) => _failed(loader, error),
-      ),
-    );
-  }
+        loading: (context) => LayoutBuilder(
+          builder: (context, constraints) => buildLoading(context, constraints.maxWidth, constraints.maxHeight),
+        ),
+        error: (context, error) => _failed(error),
+        image: (context, path) => Image(
+          image: FileImage(File(path)),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+          errorBuilder: (context, error, stack) => _failed(error),
+        ),
+      );
 }
 
 Widget pathFutureImage(
@@ -701,11 +490,12 @@ Widget buildLoading(BuildContext context, double? width, double? height,
 
 Widget buildFile(
     BuildContext context, String file, double? width, double? height,
-    {BoxFit fit = BoxFit.cover, List<LongPressMenuItem>? longPressMenuItems}) {
+    {BoxFit fit = BoxFit.cover, List<LongPressMenuItem>? longPressMenuItems, bool gapless = false}) {
   var image = Image(
     image: FileImage(File(file)),
     width: width,
     height: height,
+    gaplessPlayback: gapless,
     errorBuilder: (a, b, c) {
       debugPrient("$b");
       debugPrient("$c");

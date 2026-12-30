@@ -221,6 +221,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ViewLog? dco_decode_opt_box_autoadd_view_log(dynamic raw);
 
   @protected
+  PageSource dco_decode_page_source(dynamic raw);
+
+  @protected
   PreLoginResponse dco_decode_pre_login_response(dynamic raw);
 
   @protected
@@ -499,6 +502,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ViewLog? sse_decode_opt_box_autoadd_view_log(SseDeserializer deserializer);
+
+  @protected
+  PageSource sse_decode_page_source(SseDeserializer deserializer);
 
   @protected
   PreLoginResponse sse_decode_pre_login_response(SseDeserializer deserializer);
@@ -848,6 +854,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ViewLog? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_page_source(PageSource self, SseSerializer serializer);
 
   @protected
   void sse_encode_pre_login_response(
