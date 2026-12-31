@@ -42,6 +42,7 @@ import '../configs/esc_to_pop.dart';
 import '../configs/disable_recommend_content.dart';
 import '../configs/export_rename.dart';
 import '../configs/hide_announcement.dart';
+import '../configs/hide_me_shelf_nav.dart';
 import '../configs/ignore_upgrade_pop.dart';
 import '../configs/ignore_view_log.dart';
 import '../configs/is_pro.dart';
@@ -237,6 +238,7 @@ class _SettingsState extends State<SettingsScreen> {
               children: [
                 const Divider(),
                 disableRecommendContentSetting(),
+                hideMeShelfNavSetting(),
                 const Divider(),
                 appOrientationWidget(),
                 const Divider(),

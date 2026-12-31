@@ -8,6 +8,7 @@ import 'package:jasmine/screens/components/floating_tab_bar.dart';
 import 'package:jasmine/screens/shelf_screen.dart';
 import 'package:jasmine/screens/user_screen.dart';
 
+import 'components/app_nav.dart';
 import 'components/comic_floating_search_bar.dart';
 
 class AppScreen extends StatefulWidget {
@@ -44,6 +45,7 @@ class _AppScreenState extends State<AppScreen> {
   @override
   void initState() {
     super.initState();
+    shelfTabEvent.subscribe(_onShelfTab);
     Future.delayed(Duration.zero, () async {
       versionPop(context);
       versionEvent.subscribe(_versionSub);
@@ -52,9 +54,15 @@ class _AppScreenState extends State<AppScreen> {
 
   @override
   void dispose() {
+    shelfTabEvent.unsubscribe(_onShelfTab);
     versionEvent.unsubscribe(_versionSub);
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _onShelfTab(ShelfTabEventArgs? args) {
+    if (!mounted) return;
+    _onItemTapped(1);
   }
 
   _versionSub(_) {

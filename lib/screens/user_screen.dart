@@ -10,7 +10,9 @@ import 'package:jasmine/screens/settings_screen.dart';
 import '../basic/platform.dart';
 import '../configs/content_convert.dart';
 import '../configs/daily_sign.dart';
+import '../configs/hide_me_shelf_nav.dart';
 import '../configs/is_pro.dart';
+import 'components/app_nav.dart';
 import 'components/badge.dart';
 import 'components/floating_tab_bar.dart';
 import 'components/me_style.dart';
@@ -32,6 +34,7 @@ class _UserScreenState extends State<UserScreen>
     loginEvent.subscribe(_setState);
     proEvent.subscribe(_setState);
     dailySignEvent.subscribe(_setState);
+    hideMeShelfNavEvent.subscribe(_setState);
     super.initState();
   }
 
@@ -40,6 +43,7 @@ class _UserScreenState extends State<UserScreen>
     loginEvent.unsubscribe(_setState);
     proEvent.unsubscribe(_setState);
     dailySignEvent.unsubscribe(_setState);
+    hideMeShelfNavEvent.unsubscribe(_setState);
     super.dispose();
   }
 
@@ -65,6 +69,31 @@ class _UserScreenState extends State<UserScreen>
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: _buildCard(),
             ),
+            if (!currentHideMeShelfNav()) ...[
+              const SizedBox(height: 12),
+              MeCardGroup(
+                children: [
+                  MeRow(
+                    icon: Icons.favorite_outline,
+                    color: accent,
+                    label: "在线收藏",
+                    onTap: () => goShelfTab(0),
+                  ),
+                  MeRow(
+                    icon: Icons.download_outlined,
+                    color: accent,
+                    label: "离线下载",
+                    onTap: () => goShelfTab(1),
+                  ),
+                  MeRow(
+                    icon: Icons.history,
+                    color: accent,
+                    label: "浏览记录",
+                    onTap: () => goShelfTab(2),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             MeCardGroup(
               children: [

@@ -44,6 +44,7 @@ import 'export_path.dart';
 import 'export_rename.dart';
 import 'disable_recommend_content.dart';
 import 'hide_announcement.dart';
+import 'hide_me_shelf_nav.dart';
 import 'ignore_upgrade_pop.dart';
 import 'ignore_view_log.dart';
 import 'is_pro.dart';
@@ -114,6 +115,7 @@ Future initConfigs(BuildContext context) async {
   await initIgnoreVewLog();
   await initIgnoreUpgradePop();
   await initHideAnnouncement();
+  await initHideMeShelfNav();
   if (normalPlatform) autoCheckNewVersion();
   methods.referralCall('{"action":"status"}').catchError((_) => "");
 }

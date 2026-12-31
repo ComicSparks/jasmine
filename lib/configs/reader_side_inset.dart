@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jasmine/basic/methods.dart';
 
-enum ReaderSideInsetMode { percent, size }
+enum ReaderSideInsetMode { none, percent, size }
 
 const _modeProperty = "readerSideInsetMode";
 const _portraitProperty = "readerSideInsetPortrait";
@@ -21,10 +21,32 @@ double get readerSideInsetLandscape => _landscape;
 
 Future<void> initReaderSideInset() async {
   final mode = await methods.loadProperty(_modeProperty);
-  _mode = mode == "size" ? ReaderSideInsetMode.size : ReaderSideInsetMode.percent;
-  _portrait = _stored(double.tryParse(await methods.loadProperty(_portraitProperty)) ?? 0);
-  _landscape =
-      _stored(double.tryParse(await methods.loadProperty(_landscapeProperty)) ?? 0);
+  final portrait =
+      double.tryParse(await methods.loadProperty(_portraitProperty)) ?? 0;
+  final landscape =
+      double.tryParse(await methods.loadProperty(_landscapeProperty)) ?? 0;
+  _mode = _parseMode(mode, portrait, landscape);
+  _portrait = _stored(portrait);
+  _landscape = _stored(landscape);
+}
+
+ReaderSideInsetMode _parseMode(String mode, double portrait, double landscape) {
+  if (mode == "none") return ReaderSideInsetMode.none;
+  if (mode == "size") return ReaderSideInsetMode.size;
+  if (mode == "percent") return ReaderSideInsetMode.percent;
+  if (portrait <= 0 && landscape <= 0) return ReaderSideInsetMode.none;
+  return ReaderSideInsetMode.percent;
+}
+
+String _modeValue(ReaderSideInsetMode value) {
+  switch (value) {
+    case ReaderSideInsetMode.none:
+      return "none";
+    case ReaderSideInsetMode.size:
+      return "size";
+    case ReaderSideInsetMode.percent:
+      return "percent";
+  }
 }
 
 double _stored(double value) {
@@ -40,14 +62,13 @@ void _notify() {
 
 Future<void> setReaderSideInsetMode(ReaderSideInsetMode value) async {
   _mode = value;
-  _portrait = _stored(_portrait);
-  _landscape = _stored(_landscape);
-  await methods.saveProperty(
-    _modeProperty,
-    value == ReaderSideInsetMode.size ? "size" : "percent",
-  );
-  await methods.saveProperty(_portraitProperty, _portrait.toStringAsFixed(0));
-  await methods.saveProperty(_landscapeProperty, _landscape.toStringAsFixed(0));
+  if (value != ReaderSideInsetMode.none) {
+    _portrait = _stored(_portrait);
+    _landscape = _stored(_landscape);
+    await methods.saveProperty(_portraitProperty, _portrait.toStringAsFixed(0));
+    await methods.saveProperty(_landscapeProperty, _landscape.toStringAsFixed(0));
+  }
+  await methods.saveProperty(_modeProperty, _modeValue(value));
   _notify();
 }
 
@@ -64,7 +85,14 @@ Future<void> setReaderSideInsetLandscape(double value) async {
 }
 
 String readerSideInsetModeName() {
-  return _mode == ReaderSideInsetMode.size ? "固定尺寸" : "百分比";
+  switch (_mode) {
+    case ReaderSideInsetMode.none:
+      return "不留白";
+    case ReaderSideInsetMode.size:
+      return "固定尺寸";
+    case ReaderSideInsetMode.percent:
+      return "百分比";
+  }
 }
 
 String readerSideInsetValueLabel(double value) {
@@ -78,6 +106,9 @@ ReaderSideFrame readerSideFrame({
   required bool verticalReader,
   required Size viewport,
 }) {
+  if (_mode == ReaderSideInsetMode.none) {
+    return const ReaderSideFrame(0);
+  }
   final landscape = viewport.width > viewport.height;
   final stored = landscape ? _landscape : _portrait;
   final cross = verticalReader ? viewport.width : viewport.height;
@@ -152,6 +183,10 @@ Future<void> chooseReaderSideInsetMode(BuildContext context) async {
         title: const Text("选择两侧留白方式"),
         children: [
           SimpleDialogOption(
+            child: const Text("不留白"),
+            onPressed: () => Navigator.of(context).pop(ReaderSideInsetMode.none),
+          ),
+          SimpleDialogOption(
             child: const Text("百分比"),
             onPressed: () =>
                 Navigator.of(context).pop(ReaderSideInsetMode.percent),
@@ -203,18 +238,20 @@ class _ReaderSideInsetSettingsState extends State<ReaderSideInsetSettings> {
           subtitle: Text(readerSideInsetModeName()),
           onTap: () => chooseReaderSideInsetMode(context),
         ),
-        _slider(
-          title: "竖屏留白",
-          value: _portrait,
-          maxValue: maxValue,
-          save: setReaderSideInsetPortrait,
-        ),
-        _slider(
-          title: "横屏留白",
-          value: _landscape,
-          maxValue: maxValue,
-          save: setReaderSideInsetLandscape,
-        ),
+        if (_mode != ReaderSideInsetMode.none) ...[
+          _slider(
+            title: "竖屏留白",
+            value: _portrait,
+            maxValue: maxValue,
+            save: setReaderSideInsetPortrait,
+          ),
+          _slider(
+            title: "横屏留白",
+            value: _landscape,
+            maxValue: maxValue,
+            save: setReaderSideInsetLandscape,
+          ),
+        ],
       ],
     );
   }

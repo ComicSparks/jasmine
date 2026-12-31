@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jasmine/basic/navigator.dart';
 
+import 'components/app_nav.dart';
 import 'components/shelf_tabs.dart';
 import 'downloads_screen.dart';
 import 'favorites_screen.dart';
@@ -27,6 +28,12 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
   void initState() {
     super.initState();
     _visible = widget.visible;
+    final pending = takePendingShelfTab();
+    if (pending != null && pending >= 0 && pending <= 2) {
+      _tab = pending;
+      _loaded.add(pending);
+    }
+    shelfTabEvent.subscribe(_onShelfTab);
   }
 
   @override
@@ -40,8 +47,15 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
 
   @override
   void dispose() {
+    shelfTabEvent.unsubscribe(_onShelfTab);
     routeObserver.unsubscribe(this);
     super.dispose();
+  }
+
+  void _onShelfTab(ShelfTabEventArgs? args) {
+    if (!mounted || args == null) return;
+    takePendingShelfTab();
+    _onTabChanged(args.tab);
   }
 
   @override
@@ -84,6 +98,7 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
   }
 
   void _onTabChanged(int i) {
+    if (i < 0 || i > 2) return;
     final alreadyLoaded = _loaded.contains(i);
     setState(() {
       _tab = i;

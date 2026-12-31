@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../basic/methods.dart';
 import '../screens/components/images.dart';
 import '../screens/components/reading_session.dart';
+import 'spark_translate.dart';
 
 // ---- 与应用相关的接口 ----
 
@@ -94,6 +95,7 @@ const _zh = {
   'mode_online': 'AI 接口',
   'mode_deepl': 'DeepL',
   'mode_google': 'Google',
+  'mode_spark': '使用Ai点',
   'deepl_key': 'DeepL 密钥',
   'google_key': 'Google 密钥',
   'erase': '去字',
@@ -150,7 +152,7 @@ const _zh = {
   'note_mark_title': '星号',
   'note_mark': '名称后面的 * 是当前设置下必须下载的项目。翻译模型本身不标星号。',
   'note_download_title': '下载',
-  'note_download': '翻译需要文字和气泡检测、文字识别（hayai-ocr）。原文为自动时还要文字脚本识别。LaMa 下载完成后才能选择 LaMa 去字。选了本地模型才需要下载或导入翻译模型。字库可以不下载，没有时用系统字体。组件没下载全时不能选择翻译，点击选择会提示还缺哪些。',
+  'note_download': '翻译需要文字和气泡检测、hayai-ocr。翻译选了使用Ai点时要绑定 ai_key。原文为自动时还要文字脚本识别。LaMa 下载完成后才能选择 LaMa 去字。选了本地模型才需要下载或导入翻译模型。字库可以不下载，没有时用系统字体。组件没下载全时不能选择翻译，点击选择会提示还缺哪些。',
   'note_mode_title': '翻译接口',
   'note_mode': '本地模型极慢，不推荐。DeepL 和 Google 要填写密钥。AI 接口要填写地址、密钥和模型名。这些内容都在「接口设置」里填写，没有选中的接口也可以先填好。',
   'note_erase_title': '去字',
@@ -288,6 +290,9 @@ String imageTranslateKey = '';
 String imageTranslateApiModel = '';
 String imageTranslateDeepLKey = '';
 String imageTranslateGoogleKey = '';
+String imageTranslateAiKey = '';
+String imageTranslateServerUrl = '';
+String imageTranslateServerName = '';
 String imageTranslateErase = 'white';
 String imageTranslateColor = 'black';
 
@@ -349,6 +354,7 @@ Future<void> initOnnx() async {
       onnxModelId = saved['model'] ?? '';
     }
     await loadTranslateSettings();
+    await syncSparkServerUrl();
     await loadOnnxState();
   } catch (err) {
     // 初始化失败不影响应用启动，进入模型页时会显示具体错误。
@@ -441,13 +447,16 @@ Future<void> loadTranslateSettings() async {
   final target = await _load('imageTranslateTarget');
   imageTranslateTarget = {'zh-TW', 'ja', 'ko', 'en'}.contains(target) ? target : 'zh-CN';
   final mode = await _load('imageTranslateMode');
-  imageTranslateMode = {'online', 'deepl', 'google'}.contains(mode) ? mode : 'local';
+  imageTranslateMode = {'online', 'deepl', 'google', 'spark'}.contains(mode) ? mode : 'local';
   imageTranslateModel = await _load('imageTranslateModel');
   imageTranslateUrl = await _load('imageTranslateUrl');
   imageTranslateKey = await _load('imageTranslateKey');
   imageTranslateApiModel = await _load('imageTranslateApiModel');
   imageTranslateDeepLKey = await _load('imageTranslateDeepLKey');
   imageTranslateGoogleKey = await _load('imageTranslateGoogleKey');
+  imageTranslateAiKey = await _load('imageTranslateAiKey');
+  imageTranslateServerUrl = await _load('imageTranslateServerUrl');
+  imageTranslateServerName = await _load('imageTranslateServerName');
   final erase = await _load('imageTranslateErase');
   imageTranslateErase = {'none', 'black', 'whiteSoft', 'lama'}.contains(erase) || RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(erase) ? erase : 'white';
   final color = await _load('imageTranslateColor');
@@ -459,6 +468,7 @@ String translateModeLabel(String mode) => onnxText(switch (mode) {
       'online' => 'mode_online',
       'deepl' => 'mode_deepl',
       'google' => 'mode_google',
+      'spark' => 'mode_spark',
       _ => 'mode_local',
     });
 
@@ -492,6 +502,9 @@ const _apiSettings = {
   'imageTranslateApiModel': 'online',
   'imageTranslateDeepLKey': 'deepl',
   'imageTranslateGoogleKey': 'google',
+  'imageTranslateAiKey': 'spark',
+  'imageTranslateServerUrl': 'spark',
+  'imageTranslateServerName': 'spark',
 };
 
 /// 选翻译接口。`local` 加空的模型表示不翻译。
@@ -507,7 +520,8 @@ Future<void> saveTranslateSetting(String key, String value) async {
   final lama = imageTranslateErase == 'lama';
   await _save(key, value);
   await loadTranslateSettings();
-  if ((_apiSettings[key] ?? imageTranslateMode) != imageTranslateMode) return;
+  final owner = _apiSettings[key];
+  if (owner != null && owner != imageTranslateMode) return;
   if (_supported) await loadOnnxState();
   final style = key == 'imageTranslateColor' ||
       (key == 'imageTranslateErase' && !lama && imageTranslateErase != 'lama');
