@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
 
 env:
-  GH_TOKEN: ${{ secrets.GH_TOKEN }}
   RUST_TOOLCHAIN: stable
   NDK_VERSION: 27.2.12479018
 

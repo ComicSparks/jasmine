@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
 
 env:
-  GH_TOKEN: ${{ secrets.GH_TOKEN }}
   RUST_TOOLCHAIN: stable
   NDK_VERSION: 27.2.12479018
   FLUTTER_CHANNEL: stable
@@ -37,6 +36,7 @@ jobs:
       - name: Check and create release
         id: check-release
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           export VERSION=$(cat ci/version.code.txt | xargs echo)
@@ -274,6 +274,7 @@ jobs:
       - name: Upload Asset (windows)
         if: matrix.config.target == 'windows'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $VERSION = (Get-Content -Path "ci/version.code.txt").Trim()
@@ -286,6 +287,7 @@ jobs:
       - name: Upload Asset (android , linux)
         if: startsWith(matrix.config.target, 'android') || startsWith(matrix.config.target, 'linux')
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
@@ -317,6 +319,7 @@ jobs:
       - name: Upload Asset (macos , ios)
         if: startsWith(matrix.config.target, 'macos') || startsWith(matrix.config.target, 'ios')
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           export VERSION=$(cat ci/version.code.txt | xargs echo)
