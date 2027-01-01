@@ -69,9 +69,12 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
 
   @override
   void didPopNext() {
-    if (_visible) {
-      _reloadLoadedTabs();
+    if (!_visible) return;
+    // 跳页、筛选等对话框关闭时不要重载，否则瀑布流/分页器会回到第一页。
+    if (routeObserver.lastPoppedRoute is! PageRoute) {
+      return;
     }
+    _reloadLoadedTabs();
   }
 
   void _reloadTab(int tab) {

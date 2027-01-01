@@ -51,10 +51,10 @@ Future<String> _load(String key, String fallback) async {
 }
 
 const _zh = {
-  'process': '图片处理',
+  'process': '图片处理 (AI上色)',
   'engine_none': '无',
   'engine_upscale': '超分',
-  'engine_hint': '超分和图片加工只能选一种，翻译可以同时使用。处理失败时继续显示原图，右上角显示原因，点一下重试',
+  'engine_hint': '超分不能和上色同时启用。超分和图片加工只能选一种，翻译可以同时使用。处理失败时继续显示原图，右上角显示原因，点一下重试',
   'upscale_on': '开启',
   'caption_upscale': '超分',
   'caption_process': '图片加工',
@@ -337,6 +337,9 @@ ImageProcessEngine get _activeEngine =>
 /// 超分正在用于阅读页。
 bool get imageUpscaleOn => _activeEngine == ImageProcessEngine.upscale && _mode != ImageUpscaleMode.off;
 
+/// 图片加工正在用于阅读页。
+bool get imageOnnxProcessOn => _activeEngine == ImageProcessEngine.onnx;
+
 /// 同时处理的图片数。图片加工一次一张。
 int get imageProcessLimit => imageUpscaleOn ? _threads : 1;
 
@@ -470,7 +473,6 @@ List<Widget> imageUpscaleTiles(
   final color = reader ? Colors.white : null;
   final sub = reader ? Colors.white70 : null;
   return [
-    Divider(color: reader ? Colors.white24 : null),
     ListTile(
       leading: Icon(Icons.auto_fix_high, color: color),
       title: Text(_t('process'), style: TextStyle(color: color)),

@@ -1090,6 +1090,7 @@ class _SettingPanelState extends State<_SettingPanel> {
         15 + MediaQuery.viewPaddingOf(context).bottom,
       ),
       children: [
+        ...imageUpscaleTiles(context, setState, reader: true),
         _chooseTile(
           icon: Icons.crop_sharp,
           title: "阅读方向",
@@ -1126,7 +1127,6 @@ class _SettingPanelState extends State<_SettingPanel> {
             setState(() {});
           },
         ),
-        ...imageUpscaleTiles(context, setState, reader: true),
         _chooseTile(
           icon: Icons.straighten_sharp,
           title: "进度条位置",

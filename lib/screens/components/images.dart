@@ -8,6 +8,8 @@ import 'dart:io';
 import 'dart:ui' as ui show Codec, instantiateImageCodec;
 
 import 'package:jasmine/basic/methods.dart';
+import 'package:jasmine/configs/image_upscale.dart';
+import 'package:jasmine/configs/onnx_models.dart';
 import 'package:jasmine/screens/components/types.dart';
 
 import '../file_photo_view_screen.dart';
@@ -195,7 +197,10 @@ PageLoader jmPageLoader(int id, String imageName) => PageLoader(
           overlay: page.overlay,
         );
       },
-      process: (reading) => methods.jmPageProcess(id, imageName, reading: reading),
+      process: (reading) async {
+        if (imageOnnxProcessOn) await guardColorizeQuota();
+        return methods.jmPageProcess(id, imageName, reading: reading);
+      },
       translate: (reading) => methods.translateJmPageImage(id, imageName, reading: reading),
       clear: () => methods.deleteJmPageImageCache(id, imageName),
       image: (path) => FileImage(File(path)),

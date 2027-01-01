@@ -304,6 +304,14 @@ class _SettingsState extends State<SettingsScreen> {
               title: Text('阅读'),
               children: [
                 const Divider(),
+                StatefulBuilder(
+                  builder: (context, setState) {
+                    return Column(
+                      children: imageUpscaleTiles(context, setState, reader: false),
+                    );
+                  },
+                ),
+                const Divider(),
                 volumeKeyControlSetting(),
                 noAnimationSetting(),
                 const Divider(),
@@ -315,13 +323,6 @@ class _SettingsState extends State<SettingsScreen> {
                 readerZoomMinScaleSetting(),
                 readerZoomMaxScaleSetting(),
                 readerZoomDoubleTapScaleSetting(),
-                StatefulBuilder(
-                  builder: (context, setState) {
-                    return Column(
-                      children: imageUpscaleTiles(context, setState, reader: false),
-                    );
-                  },
-                ),
                 const Divider(),
                 twoGalleryDirectionSetting(context),
                 const Divider(),
