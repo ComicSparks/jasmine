@@ -42,7 +42,7 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
   void didUpdateWidget(covariant ShelfScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.visible && !oldWidget.visible) {
-      _reloadLoadedTabs();
+      _reloadDownloads();
     }
     _visible = widget.visible;
   }
@@ -77,29 +77,14 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
     if (routeObserver.lastPoppedRoute is! PageRoute) {
       return;
     }
-    _reloadLoadedTabs();
+    _reloadDownloads();
   }
 
-  void _reloadTab(int tab) {
-    switch (tab) {
-      case 0:
-        _favouriteKey.currentState?.reload();
-        break;
-      case 1:
-        _downloadKey.currentState?.reload();
-        break;
-      case 2:
-        _historyKey.currentState?.reload();
-        break;
-    }
-  }
-
-  void _reloadLoadedTabs() {
+  void _reloadDownloads() {
+    if (!_loaded.contains(1)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      for (final tab in _loaded) {
-        _reloadTab(tab);
-      }
+      _downloadKey.currentState?.reload();
     });
   }
 
@@ -117,10 +102,10 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
         (_pageController.page?.round() ?? previous) != i) {
       _pageController.jumpToPage(i);
     }
-    if (!changed || !alreadyLoaded) return;
+    if (!changed || !alreadyLoaded || i != 1) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _reloadTab(i);
+      _downloadKey.currentState?.reload();
     });
   }
 
