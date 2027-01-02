@@ -188,43 +188,59 @@ class FavoritesScreenState extends State<FavoritesScreen> {
     return rightClickPop(child: buildScreen(context), context: context);
   }
 
-  Widget _toolbar() {
+  Widget _folderButton() {
     final folderName = _folderMap[_folderId] ?? "全部";
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 120),
+      child: InkWell(
+        onTap: _chooseFolder,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.folder_copy_outlined, size: 18),
+              const SizedBox(width: 6),
+              Flexible(
+                child: _folderId == 0
+                    ? Text(folderName, overflow: TextOverflow.ellipsis)
+                    : CcText(folderName, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _trailing() {
+    return [
+      _folderButton(),
+      if (_selecting)
+        TextButton(
+          onPressed: _downloading ? null : _downloadSelected,
+          child: Text(_downloading ? "下载中" : "下载 ${_selected.length}"),
+        ),
+      IconButton(
+        tooltip: _selecting ? "取消多选" : "多选下载",
+        onPressed: _toggleSelectMode,
+        icon: Icon(_selecting ? Icons.close : Icons.library_add_check_outlined),
+      ),
+      IconButton(
+        tooltip: "排序",
+        onPressed: _chooseSort,
+        icon: const Icon(Icons.sort),
+      ),
+    ];
+  }
+
+  Widget _toolbar() {
+    return SizedBox(
+      height: 44,
       child: Row(
         children: [
-          Expanded(
-            child: InkWell(
-              onTap: _chooseFolder,
-              child: Row(
-                children: [
-                  const Icon(Icons.folder_copy_outlined, size: 18),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: _folderId == 0
-                        ? Text(folderName, overflow: TextOverflow.ellipsis)
-                        : CcText(folderName, overflow: TextOverflow.ellipsis),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_selecting)
-            TextButton(
-              onPressed: _downloading ? null : _downloadSelected,
-              child: Text(_downloading ? "下载中" : "下载 ${_selected.length}"),
-            ),
-          IconButton(
-            tooltip: _selecting ? "取消多选" : "多选下载",
-            onPressed: _toggleSelectMode,
-            icon: Icon(_selecting ? Icons.close : Icons.library_add_check_outlined),
-          ),
-          IconButton(
-            tooltip: "排序",
-            onPressed: _chooseSort,
-            icon: const Icon(Icons.sort),
-          ),
+          const Spacer(),
+          ..._trailing(),
         ],
       ),
     );
@@ -241,6 +257,7 @@ class FavoritesScreenState extends State<FavoritesScreen> {
       key: Key("FAVOUR:$_folderId:$_sort:$_pagerNonce"),
       selecting: _selecting,
       selectedIds: _selected,
+      trailing: widget.embedded ? _trailing() : null,
       onToggleSelect: (comic) {
         setState(() {
           if (!_selected.add(comic.id)) {
@@ -272,9 +289,10 @@ class FavoritesScreenState extends State<FavoritesScreen> {
 
   Widget buildScreen(BuildContext context) {
     if (widget.embedded) {
+      final showPager = !_isLoading && loginStatus == LoginStatus.loginSuccess;
       return Column(
         children: [
-          _toolbar(),
+          if (!showPager) _toolbar(),
           Expanded(child: _pager()),
         ],
       );

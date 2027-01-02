@@ -23,6 +23,7 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
   final _favouriteKey = GlobalKey<FavoritesScreenState>();
   final _downloadKey = GlobalKey<DownloadsScreenState>();
   final _historyKey = GlobalKey<ViewLogScreenState>();
+  late final PageController _pageController;
 
   @override
   void initState() {
@@ -33,6 +34,7 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
       _tab = pending;
       _loaded.add(pending);
     }
+    _pageController = PageController(initialPage: _tab);
     shelfTabEvent.subscribe(_onShelfTab);
   }
 
@@ -49,6 +51,7 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
   void dispose() {
     shelfTabEvent.unsubscribe(_onShelfTab);
     routeObserver.unsubscribe(this);
+    _pageController.dispose();
     super.dispose();
   }
 
@@ -100,18 +103,35 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
     });
   }
 
-  void _onTabChanged(int i) {
+  void _onTabChanged(int i, {bool fromPage = false}) {
     if (i < 0 || i > 2) return;
     final alreadyLoaded = _loaded.contains(i);
+    final previous = _tab;
+    final changed = i != previous;
     setState(() {
       _tab = i;
       _loaded.add(i);
     });
-    if (!alreadyLoaded) return;
+    if (!fromPage &&
+        _pageController.hasClients &&
+        (_pageController.page?.round() ?? previous) != i) {
+      _pageController.jumpToPage(i);
+    }
+    if (!changed || !alreadyLoaded) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _reloadTab(i);
     });
+  }
+
+  void _preloadVisiblePages(double page) {
+    final first = page.floor().clamp(0, 2);
+    final last = page.ceil().clamp(0, 2);
+    var added = false;
+    for (var i = first; i <= last; i++) {
+      if (_loaded.add(i)) added = true;
+    }
+    if (added && mounted) setState(() {});
   }
 
   @override
@@ -136,21 +156,61 @@ class _ShelfScreenState extends State<ShelfScreen> with RouteAware {
             ),
           ),
           Expanded(
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                FavoritesScreen(key: _favouriteKey, embedded: true),
-                _loaded.contains(1)
-                    ? DownloadsScreen(key: _downloadKey, embedded: true)
-                    : const SizedBox.shrink(),
-                _loaded.contains(2)
-                    ? ViewLogScreen(key: _historyKey, embedded: true)
-                    : const SizedBox.shrink(),
-              ],
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.metrics.axis != Axis.horizontal) {
+                  return false;
+                }
+                final page = _pageController.hasClients
+                    ? (_pageController.page ?? _tab.toDouble())
+                    : _tab.toDouble();
+                _preloadVisiblePages(page);
+                return false;
+              },
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: (i) => _onTabChanged(i, fromPage: true),
+                children: [
+                  _KeepAlive(
+                    child: FavoritesScreen(key: _favouriteKey, embedded: true),
+                  ),
+                  _KeepAlive(
+                    child: _loaded.contains(1)
+                        ? DownloadsScreen(key: _downloadKey, embedded: true)
+                        : const SizedBox.shrink(),
+                  ),
+                  _KeepAlive(
+                    child: _loaded.contains(2)
+                        ? ViewLogScreen(key: _historyKey, embedded: true)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _KeepAlive extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAlive({required this.child});
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

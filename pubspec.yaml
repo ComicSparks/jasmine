@@ -3,7 +3,7 @@ description: jasmine comic browser
 
 publish_to: 'none'
 
-version: 1.8.3+57
+version: 1.8.4+58
 
 environment:
   sdk: ^3.10.3

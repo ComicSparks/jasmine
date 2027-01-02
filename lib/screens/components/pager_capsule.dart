@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'text_tabs.dart';
+
 class PagerCapsule extends StatelessWidget {
   final int page;
   final int pages;
   final bool quiet;
+  final bool divided;
+  final bool compact;
   final VoidCallback? onPrev;
   final VoidCallback? onNext;
   final VoidCallback? onJump;
@@ -13,6 +17,8 @@ class PagerCapsule extends StatelessWidget {
     required this.page,
     required this.pages,
     this.quiet = false,
+    this.divided = true,
+    this.compact = false,
     this.onPrev,
     this.onNext,
     this.onJump,
@@ -24,18 +30,17 @@ class PagerCapsule extends StatelessWidget {
     final textColor = quiet ? scheme.onSurfaceVariant : scheme.onSurface;
     final mute = scheme.onSurface.withOpacity(.35);
     Widget side(String text, bool enabled, VoidCallback? onTap) {
-      return Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: enabled ? onTap : null,
-          child: Center(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: quiet ? FontWeight.w500 : FontWeight.w600,
-                color: enabled ? textColor : mute,
-              ),
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? onTap : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: quiet ? FontWeight.w500 : FontWeight.w600,
+              color: enabled ? textColor : mute,
             ),
           ),
         ),
@@ -43,42 +48,35 @@ class PagerCapsule extends StatelessWidget {
     }
 
     return Container(
-      height: 42,
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(
-        color: quiet ? Colors.transparent : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: quiet
-              ? scheme.outlineVariant.withValues(alpha: .22)
-              : scheme.outlineVariant.withValues(alpha: .4),
-        ),
-        boxShadow: quiet
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(.06),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: divided
+          ? BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  width: .6,
+                  style: BorderStyle.solid,
+                  color: softDividerColor(context),
                 ),
-              ],
-      ),
+              ),
+            )
+          : null,
       child: Row(
         children: [
-          side('‹ 上一页', page > 1, onPrev),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onJump,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 72),
-              child: Center(
+          side(compact ? '‹' : '‹ 上一页', page > 1, onPrev),
+          if (compact)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onJump,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 child: Text.rich(
                   TextSpan(
                     children: [
                       TextSpan(
                         text: '$page',
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 13,
                           fontWeight:
                               quiet ? FontWeight.w600 : FontWeight.w700,
                           color: quiet
@@ -97,9 +95,42 @@ class PagerCapsule extends StatelessWidget {
                   ),
                 ),
               ),
+            )
+          else
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onJump,
+                child: Center(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '$page',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight:
+                                quiet ? FontWeight.w600 : FontWeight.w700,
+                            color: quiet
+                                ? scheme.onSurfaceVariant
+                                : scheme.primary,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' / $pages',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-          side('下一页 ›', page < pages, onNext),
+          side(compact ? '›' : '下一页 ›', page < pages, onNext),
+          if (compact) const Spacer(),
         ],
       ),
     );

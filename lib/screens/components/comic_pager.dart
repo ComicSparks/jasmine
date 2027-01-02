@@ -26,6 +26,7 @@ class ComicPager extends StatefulWidget {
   final bool selecting;
   final Set<int> selectedIds;
   final ValueChanged<ComicBasic>? onToggleSelect;
+  final List<Widget>? trailing;
 
   const ComicPager(
       {required this.onPage,
@@ -34,6 +35,7 @@ class ComicPager extends StatefulWidget {
       this.selecting = false,
       this.selectedIds = const {},
       this.onToggleSelect,
+      this.trailing,
       Key? key})
       : super(key: key);
 
@@ -68,7 +70,8 @@ class _ComicPagerState extends State<ComicPager> {
             appendList: widget.appendList,
             selecting: widget.selecting,
             selectedIds: widget.selectedIds,
-            onToggleSelect: widget.onToggleSelect);
+            onToggleSelect: widget.onToggleSelect,
+            trailing: widget.trailing);
       case PagerControllerMode.pager:
         return _PagerPager(
             onPage: widget.onPage,
@@ -76,7 +79,8 @@ class _ComicPagerState extends State<ComicPager> {
             appendList: widget.appendList,
             selecting: widget.selecting,
             selectedIds: widget.selectedIds,
-            onToggleSelect: widget.onToggleSelect);
+            onToggleSelect: widget.onToggleSelect,
+            trailing: widget.trailing);
     }
   }
 }
@@ -88,6 +92,7 @@ class _StreamPager extends StatefulWidget {
   final bool selecting;
   final Set<int> selectedIds;
   final ValueChanged<ComicBasic>? onToggleSelect;
+  final List<Widget>? trailing;
 
   const _StreamPager(
       {Key? key,
@@ -96,7 +101,8 @@ class _StreamPager extends StatefulWidget {
       this.appendList,
       this.selecting = false,
       this.selectedIds = const {},
-      this.onToggleSelect})
+      this.onToggleSelect,
+      this.trailing})
       : super(key: key);
 
   @override
@@ -290,36 +296,48 @@ class _StreamPagerState extends State<_StreamPager> {
     );
   }
 
-  PreferredSize _buildPagerBar() {
-    return PreferredSize(
-      preferredSize: const Size.fromHeight(30),
-      child: Container(
-        padding: const EdgeInsets.only(left: 10, right: 10),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              width: .6,
-              style: BorderStyle.solid,
-              color: softDividerColor(context),
-            ),
-          ),
+  Widget _buildPagerBar() {
+    final trailing = widget.trailing;
+    final label = GestureDetector(
+      onTap: _jumpPage,
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        height: 30,
+        child: Row(
+          mainAxisAlignment: trailing == null
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text("已加载 ${_nextPage - 1} / $_maxPage 页"),
+            if (trailing == null)
+              Text("已加载 ${_data.length} / $_total 项"),
+          ],
         ),
-        child: GestureDetector(
-          onTap: _jumpPage,
-          behavior: HitTestBehavior.opaque,
-          child: SizedBox(
-            height: 30,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text("已加载 ${_nextPage - 1} / $_maxPage 页"),
-                Text("已加载 ${_data.length} / $_total 项"),
-              ],
-            ),
+      ),
+    );
+    return Container(
+      padding: EdgeInsets.only(left: 10, right: trailing == null ? 10 : 0),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            width: .6,
+            style: BorderStyle.solid,
+            color: softDividerColor(context),
           ),
         ),
       ),
+      child: trailing == null
+          ? label
+          : SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  Expanded(child: label),
+                  ...trailing,
+                ],
+              ),
+            ),
     );
   }
 
@@ -335,6 +353,7 @@ class _PagerPager extends StatefulWidget {
   final bool selecting;
   final Set<int> selectedIds;
   final ValueChanged<ComicBasic>? onToggleSelect;
+  final List<Widget>? trailing;
 
   const _PagerPager(
       {Key? key,
@@ -343,7 +362,8 @@ class _PagerPager extends StatefulWidget {
       this.appendList,
       this.selecting = false,
       this.selectedIds = const {},
-      this.onToggleSelect})
+      this.onToggleSelect,
+      this.trailing})
       : super(key: key);
 
   @override
@@ -390,21 +410,22 @@ class _PagerPagerState extends State<_PagerPager> {
 
   @override
   Widget build(BuildContext context) {
-    return ContentBuilder(
-      key: _pageKey,
-      future: _pageFuture,
-      onRefresh: () async {
-        setState(() {
-          _pageFuture = _load();
-          _pageKey = UniqueKey();
-        });
-      },
-      successBuilder: (BuildContext context, AsyncSnapshot<dynamic> snapshot) {
-        return Column(
-          children: [
-            _pagerCapsule(),
-            Expanded(
-              child: ListView(
+    return Column(
+      children: [
+        _pagerBar(),
+        Expanded(
+          child: ContentBuilder(
+            key: _pageKey,
+            future: _pageFuture,
+            onRefresh: () async {
+              setState(() {
+                _pageFuture = _load();
+                _pageKey = UniqueKey();
+              });
+            },
+            successBuilder:
+                (BuildContext context, AsyncSnapshot<dynamic> snapshot) {
+              return ListView(
                 padding: EdgeInsets.only(bottom: FloatingTabScope.of(context)),
                 children: [
                   ComicList(
@@ -423,19 +444,22 @@ class _PagerPagerState extends State<_PagerPager> {
                       onTap: _goNextPage,
                     ),
                 ],
-              ),
-            ),
-          ],
-        );
-      },
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _pagerCapsule() {
-    return PagerCapsule(
+  Widget _pagerBar() {
+    final trailing = widget.trailing;
+    final capsule = PagerCapsule(
       page: _currentPage,
       pages: _maxPage,
       quiet: true,
+      divided: trailing == null,
+      compact: trailing != null,
       onPrev: () {
         if (_currentPage > 1) {
           setState(() {
@@ -447,6 +471,29 @@ class _PagerPagerState extends State<_PagerPager> {
       },
       onNext: _goNextPage,
       onJump: _jumpPage,
+    );
+    if (trailing == null) {
+      return capsule;
+    }
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            width: .6,
+            style: BorderStyle.solid,
+            color: softDividerColor(context),
+          ),
+        ),
+      ),
+      child: SizedBox(
+        height: 44,
+        child: Row(
+          children: [
+            Expanded(child: capsule),
+            ...trailing,
+          ],
+        ),
+      ),
     );
   }
 

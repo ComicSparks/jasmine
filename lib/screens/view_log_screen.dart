@@ -66,6 +66,7 @@ class ViewLogScreenState extends State<ViewLogScreen> {
     ];
     final pager = ComicPager(
         key: Key(key),
+        trailing: widget.embedded ? actions : null,
         onPage: (int page) async {
           final response = await methods.pageViewLog(page);
           return InnerComicPage(
@@ -87,20 +88,7 @@ class ViewLogScreenState extends State<ViewLogScreen> {
         ],
       );
     if (widget.embedded) {
-      return Column(
-        children: [
-          SizedBox(
-            height: 44,
-            child: Row(
-              children: [
-                const Spacer(),
-                ...actions,
-              ],
-            ),
-          ),
-          Expanded(child: pager),
-        ],
-      );
+      return pager;
     }
     return Scaffold(
       appBar: AppBar(
